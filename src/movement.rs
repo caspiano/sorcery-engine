@@ -2281,8 +2281,8 @@ mod route_choice {
         assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
     }
 
-    /// Two cards are enough for most reasons to offer a route. So try each unit, and each artifact that a unit carries,
-    /// with each site and aura, beside the unit and where it starts.
+    /// Two cards are enough for most reasons to offer a route. So try each unit, and each artifact and minion that a unit
+    /// carries, with each other card, beside the unit and where it starts.
     ///
     /// There are too many pairs for each run. This takes one in `EVERY`, from `FROM`. `EVERY=1` tries them all.
     #[test]
@@ -2294,7 +2294,10 @@ mod route_choice {
         let ids = |kinds: &[CardType]| -> Vec<_> {
             crate::generated_cards::CARDS.iter().filter(|card| kinds.contains(&card.card_type)).map(|card| card_by_name(card.name).unwrap()).collect()
         };
-        let (travellers, places) = (ids(&[CardType::Minion, CardType::Artifact]), ids(&[CardType::Site, CardType::Aura]));
+        // A minion travels by itself, and then as a passenger.
+        let alone = ids(&[CardType::Minion, CardType::Artifact]);
+        let travellers: Vec<_> = alone.iter().map(|&card| (card, false)).chain(ids(&[CardType::Minion]).into_iter().map(|card| (card, true))).collect();
+        let places = ids(&[CardType::Site, CardType::Aura, CardType::Minion, CardType::Artifact]);
         let id = |name| card_by_name(name).unwrap();
         // Land, a body of water and a void. The unit is on square 12, among an ally and an enemy.
         let plain = {
@@ -2310,11 +2313,19 @@ mod route_choice {
             }
             game
         };
-        let scene = |traveller: crate::cards::CardId, place: crate::cards::CardId, owner: u8, sq: u8| -> Option<(GameState, u16)> {
+        let scene = |(traveller, rides): (crate::cards::CardId, bool), place: crate::cards::CardId, owner: u8, sq: u8| -> Option<(GameState, u16)> {
             let mut game = plain.clone();
             let start = Loc { sq: 12, region: Region::Surface };
+            let here = Loc { sq, region: Region::Surface };
             if place.def().card_type == CardType::Site {
                 game.sites[usize::from(sq)] = Some(Site::played(place, owner, sq));
+            } else if place.def().card_type == CardType::Minion {
+                let mut entry = crate::summon::entry_unit(&game, place, owner, owner, here);
+                entry.entered_turn = 1;
+                SpawnPlan::prepare(&game, NewEntity::Unit(entry)).ok()?.commit(&mut game);
+            } else if place.def().card_type == CardType::Artifact {
+                let item = Artifact { id: 0, card: place, owner, controller: owner, sq, region: here.region, tapped: false, facing: 0, carried_by: None };
+                SpawnPlan::prepare(&game, NewEntity::Artifact(item)).ok()?.commit(&mut game);
             } else {
                 if place.wall_rule().is_some() { return None; }
                 let aura = Aura {
@@ -2325,7 +2336,7 @@ mod route_choice {
             }
             let unit = game.next_id;
             let carries = traveller.def().card_type == CardType::Artifact;
-            let card = if carries { id("Foot Soldier") } else { traveller };
+            let card = if carries { id("Foot Soldier") } else if rides { id("War Horse") } else { traveller };
             let entry = crate::summon::entry_unit(&game, card, 0, 0, start);
             SpawnPlan::prepare(&game, NewEntity::Unit(entry)).ok()?.commit(&mut game);
             if carries {
@@ -2334,14 +2345,20 @@ mod route_choice {
                 };
                 SpawnPlan::prepare(&game, NewEntity::Artifact(item)).ok()?.commit(&mut game);
             }
+            if rides {
+                let mut entry = crate::summon::entry_unit(&game, traveller, 0, 0, start);
+                (entry.entered_turn, entry.carried_by) = (1, Some(unit));
+                SpawnPlan::prepare(&game, NewEntity::Unit(entry)).ok()?.commit(&mut game);
+            }
             let slot = game.unit_index(unit)?;
             (game.units[slot].entered_turn, game.units[slot].temp_movement) = (1, 2);
             game.refresh_ongoing_effects();
             crate::engine::check_state_based_with::<false, _>(&mut game, &*crate::RULES, &mut Vec::new());
+            if rides && !game.units.iter().any(|rider| rider.carried_by == Some(unit)) { return None; }
             (game.phase != Phase::Over && !game.has_pending_response()).then_some((game, unit))
         };
         let (mut scenes, mut broken) = (0, Vec::new());
-        for pair in (number("FROM", 0)..travellers.len() * places.len()).step_by(number("EVERY", 4999)) {
+        for pair in (number("FROM", 0)..travellers.len() * places.len()).step_by(number("EVERY", 19997)) {
             let (traveller, place) = (travellers[pair / places.len()], places[pair % places.len()]);
             for (owner, sq) in [(1, 7), (1, 12), (0, 7)] {
                 let Some((game, unit)) = scene(traveller, place, owner, sq) else { continue };
@@ -2350,8 +2367,8 @@ mod route_choice {
                 scenes += 1;
                 if let Some((dest, path)) = another(&game, unit, &offered) {
                     let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region)).collect();
-                    broken.push(format!("pair {pair}: {} with {} of player {owner} on {sq}, by {steps:?}: {}",
-                        traveller.def().name, place.def().name, differs(&game, unit, dest, path)));
+                    broken.push(format!("pair {pair}: {}{} with {} of player {owner} on {sq}, by {steps:?}: {}",
+                        if traveller.1 { "a rider, " } else { "" }, traveller.0.def().name, place.def().name, differs(&game, unit, dest, path)));
                     break;
                 }
             }

@@ -65,10 +65,10 @@ follow-up-21	cb68800	The Empyrean finds an oversized Ward without the terrain	fo
 follow-up-22	3ae2f09	A carried Megamoeba stretches from the part its carrier holds	war_horse::a_carried_megamoeba_occupies_every_location_it_is_carried_through
 follow-up-23	8b9c7f1	A pseudopod can't take an artifact through a wall	wall_of_ice::a_pseudopod_does_not_take_an_artifact_through_a_wall
 follow-up-24	376ca1c	Trial by Water fails on an oversized minion partly on land	catalog_immediate_magic::trial_by_water_fails_on_an_oversized_minion_partly_on_land
-follow-up-25	ec5bbf6	A minion that becomes Jormungand takes its place at once	catalog_zone_choices::a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square
+follow-up-25	ec5bbf6	A minion that becomes Jormungand takes its place at once	catalog_zone_choices::a_minion_that_becomes_jormungand_also_stays_where_it_is
 follow-up-26	52e4499	Into the Abyss, Teleport and Buried Alive move an oversized minion only where it fits	catalog_immediate_magic::into_the_abyss_does_not_pull_an_oversized_minion_where_a_part_cannot_go catalog_immediate_magic::into_the_abyss_pulls_an_oversized_minion_1_step_or_not_at_all catalog_targeted_magic::buried_alive_fails_on_an_oversized_minion_partly_on_water catalog_targeted_magic::teleport_puts_an_oversized_ally_where_it_fits
 follow-up-27	56f2b27	Teleport's ally enters the site and can leave a Cage of Sidrak	catalog_targeted_magic::teleport_makes_the_ally_enter_the_site
-follow-up-28	84d0dc8	Transformation drops unreachable cargo and preserves reachable cargo	catalog_zone_choices::a_giant_that_becomes_megamoeba_keeps_its_locations catalog_zone_choices::a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square
+follow-up-28	84d0dc8	Transformation drops unreachable cargo and preserves reachable cargo	catalog_zone_choices::a_giant_that_becomes_megamoeba_keeps_its_locations catalog_zone_choices::a_minion_that_becomes_jormungand_also_stays_where_it_is
 follow-up-29	83b4052	A void filled with Rubble brings its occupants to the surface	catalog_damage_allocation::a_void_filled_with_rubble_brings_its_occupants_to_the_surface
 follow-up-30	910cda7	Sneak Thief takes a stolen artifact to its own location	catalog_minion_drags::sneak_thief_takes_an_artifact_from_another_part_of_an_oversized_unit
 follow-up-31	e1cc422	Polar Shift raises what a unit in the void carries	catalog_damage_allocation::polar_shift_raises_an_artifact_carried_in_the_void_with_its_carrier

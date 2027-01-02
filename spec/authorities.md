@@ -271,6 +271,33 @@ He can't be moved, so no unit can carry him. "Can't be modified" doesn't
 prevent carrying: *Monks of Kobalsa* can be carried. The Codex entry
 Carrying Units doesn't cover this, so it is our reading.
 
+A minion that becomes *Jormungand* keeps its own squares and also occupies
+all outer locations. It doesn't move, and can be fought at its own squares.
+This is a community reading without a published source. The Codex entry
+Transform calls the new form the same game object, and the card doesn't say
+that he occupies only the outer locations. Only those are safe, so he leaves
+the realm if one of his inner squares becomes a void.
+
+## Entering beside a silencer
+
+*Shackled Demon* isn't disabled if a minion that enters with him silences
+him. The Codex entry Ordering Ongoing Effects applies an effect that removes
+an ability before that ability. Age matters only if two effects would remove
+each other. See `a_shackled_demon_dealt_beside_the_sisters_is_not_disabled`.
+
+## East and West on a Treasure Map
+
+The Codex entry East and West uses the first player's point of view. Both
+players' maps are read from that seat. See
+`both_players_read_their_maps_from_the_first_players_seat`.
+
+## Picking up, stealing and snatching
+
+*13 Treasures of Britain* act when picked up. *Telekinesis* "snatches and
+picks up", so a snatch alone isn't a pickup. *Sneak Thief* and *Lord of
+Greed* don't set the Treasures off. This is our reading of the card texts.
+See `only_a_theft_that_picks_up_the_treasures_sets_them_off`.
+
 ## Entry interrupts a summoning ability
 
 [The Lady of the Lake](https://sorcerytcg.com/cards/the_lady_of_the_lake)
