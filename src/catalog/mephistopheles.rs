@@ -75,7 +75,6 @@ pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(
     }
     let ctx = EffectCtx::from_unit(source);
     state.units[slot].turn_actions |= Unit::ACTIVATED;
-    state.units[slot].begin_interaction();
     state.players[player as usize].remove_hand_card(hand_idx);
     // This is a direct summon from hand. Resolve replacements and entry
     // choices before placing the minion, without casting a spell.

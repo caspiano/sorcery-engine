@@ -189,7 +189,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 (None, _) => {}
                 (Some(_), chosen) if chosen.len() == COPY_OFFERINGS => {
                     let mut offerings: [usize; COPY_OFFERINGS] = chosen.try_into().expect("validated width");
-                    choose_copy::<TRACE, R>(state, player, definition, &mut offerings, registry, trace);
+                    // The Avatar acts only now. Until it pays, the player can take the choice back.
+                    let avatar = state.players[usize::from(player)].avatar_unit_id;
+                    crate::actions::acting::Actors::unit(avatar).activate(state, |state| {
+                        choose_copy::<TRACE, R>(state, player, definition, &mut offerings, registry, trace);
+                        Ok::<_, ActionError>(())
+                    })?;
                 }
                 (Some(_), _) => choose_offerings(state, player, definition, selection),
             }

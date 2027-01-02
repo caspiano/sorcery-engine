@@ -12,6 +12,7 @@ use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use std::sync::LazyLock;
 
+mod acting;
 mod arrival;
 mod combat;
 mod credit;

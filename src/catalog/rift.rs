@@ -144,7 +144,6 @@ fn activate<const TRACE: bool, R: ScriptRegistry>(
     let (mana,damage)=rift_quote(state,&avatar).ok_or("avatar cannot pull apart")?;
     let shift = RiftShift::plan(state, sq, direction).ok_or("illegal avatar rift")?;
     state.record_mana_spent(player, mana);
-    state.avatar_of_mut(player).expect("validated avatar").interact();
     if TRACE {
         trace.push(TraceHit { card: avatar.card, controller: player, hook_kind: HookKind::Activate });
     }

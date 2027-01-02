@@ -37,6 +37,19 @@ pub(crate) enum Equipment {
     LaunchDiscard,
 }
 
+/// Who has an artifact's ability, and so who activates it (Codex, Interact).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The artifact's own ability, such as "Sacrifice Mix Aer".
+    Itself,
+    /// "Bearer has" or "bearer may".
+    Bearer,
+    /// "Units here have". The action names the unit that uses it.
+    UnitHere,
+    /// The artifact's own ability, paid for with "Tap bearer and another ally here".
+    Crew,
+}
+
 pub(crate) struct WeaponDamage {
     pub ctx: EffectCtx,
     pub hits: Vec<(u16, i16)>,
@@ -80,13 +93,36 @@ pub(crate) fn tap_crew(state: &mut GameState, bearer: u16, helper: u16) -> Resul
     for id in [bearer, helper] {
         let i = state.unit_index(id).ok_or("missing crew")?;
         state.units[i].tapped = true;
-        state.units[i].begin_interaction();
         state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(id), None);
     }
     Ok(())
 }
 
 impl Ability {
+    pub(crate) fn holder(self) -> Holder {
+        use crate::generated_rule_permissions::WeaponCost;
+        match self {
+            Self::Relic(rule) => match rule {
+                Relic::ManaOrBanish | Relic::Discount { .. } | Relic::GrantSpellcaster => Holder::Itself,
+                Relic::DrawAndTakeDamage => Holder::Bearer,
+                Relic::DestroyStructure => Holder::UnitHere,
+                Relic::Weapon(weapon) => match weapon.cost {
+                    WeaponCost::OnceOnYourTurn => Holder::Bearer,
+                    WeaponCost::TapBearerAndAlly => Holder::Crew,
+                },
+            },
+            Self::Equipment(rule) => match rule {
+                Equipment::BanishToSummon(_) | Equipment::StoreSacrifice => Holder::Itself,
+                Equipment::Purify | Equipment::PiercingThrow { .. } | Equipment::TeleportAndKill
+                | Equipment::ControlHere => Holder::Bearer,
+                Equipment::LaunchDeadMinion | Equipment::LaunchDiscard => Holder::Crew,
+            },
+            // Silver Bullet gives its bearer the ability. Toolbox keeps its own.
+            Self::Collection { exceptional } => if exceptional { Holder::Bearer } else { Holder::Itself },
+            Self::DragShot => Holder::Bearer,
+        }
+    }
+
     pub(crate) fn offer(
         self,
         state: &GameState,

@@ -335,8 +335,10 @@ pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
     }
     let (_, unit_id, card) = borrowed_actions(state, player, registry).into_iter().find(|(a, ..)| *a == action)?;
     if action == Action::activate(unit_id, Activation::PlayOrDrawSite) {
-        crate::catalog::genesis_zones::borrowed_site_ability::<TRACE>(state, player, unit_id, card, trace);
-        return Some(Ok(()));
+        return Some(crate::actions::acting::actors(state, player, action).activate(state, |state| {
+            crate::catalog::genesis_zones::borrowed_site_ability::<TRACE>(state, player, unit_id, card, trace);
+            Ok(())
+        }));
     }
     let index = state.unit_index(unit_id)?;
     // Registered actions resolve against the host directly. Let them use

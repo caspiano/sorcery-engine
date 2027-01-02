@@ -45,7 +45,6 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     }
     let CompanionRule::SummonThenFlip { tap, .. } = druid.card.companion_rule().ok_or("no companion")?;
     state.units[index].tapped = true;
-    state.units[index].interact();
     if TRACE {
         trace.push(TraceHit {
             card: druid.card,

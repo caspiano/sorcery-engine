@@ -519,7 +519,6 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
             let Activation::WithUnit { unit_id, target_id } = ability else { return Err("missing structure") };
             let ui = state.unit_index(unit_id).ok_or("missing unit")?;
             state.units[ui].tapped = true;
-            state.units[ui].begin_interaction();
             if let Some(index) = state.unit_index(target_id)
                 && crate::effects::unit_ward_blocks(&mut state.units[index], player)
             {
@@ -543,7 +542,6 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
                     state.artifact_used_turn.push((artifact.id, state.turn));
                     // Bull Whip lets its bearer deal damage directly.
                     let i = state.unit_index(bearer_id).ok_or("missing bearer")?;
-                    state.units[i].begin_interaction();
                     (id, state.units[i].card, Some(bearer_id))
                 }
                 (WeaponCost::TapBearerAndAlly, Activation::WithUnit { unit_id, target_id }) => {
@@ -571,7 +569,6 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].begin_interaction();
             crate::resolution::draw::reveal_for_damage::<TRACE>(
                 state, artifact.card, player, bearer_id, 1, None, trace,
             );

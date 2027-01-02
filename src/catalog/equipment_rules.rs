@@ -840,7 +840,6 @@ pub(crate) fn activate_artifact_ability(
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].begin_interaction();
             let bearer = state.units[bi];
             crate::artifact_activation::sacrifice(state, artifact)?;
             crate::combat::projectile::queue_purifying_shot(state, player, &bearer, artifact.card, dir);
@@ -849,7 +848,6 @@ pub(crate) fn activate_artifact_ability(
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].begin_interaction();
             let bearer = state.units[bi];
             crate::combat::projectile::queue_throw(state, player, &bearer, &artifact, damage, dir);
         }
@@ -864,7 +862,6 @@ pub(crate) fn activate_artifact_ability(
                 Loc { sq: state.units[ti].sq, region: state.units[ti].region }
             };
             state.units[bi].tapped = true;
-            state.units[bi].begin_interaction();
             if let Some(aslot) = state.artifacts.iter().position(|a| a.id == artifact.id) {
                 state.artifacts[aslot].carried_by = None;
                 state.artifacts[aslot].sq = target_loc.sq;

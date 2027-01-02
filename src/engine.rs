@@ -376,11 +376,12 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         return result;
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
-    dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
+    crate::actions::acting::actors(state, player, action)
+        .activate(state, |state| dispatch_reply::<TRACE, R>(state, player, action, registry, trace))?;
     // A route or load under construction is still only a declaration. Nothing
     // has moved or tapped, so there are no arrival or stop effects yet.
     if state.route_declaration.is_some() || state.loading.is_some() { return Ok(()); }
-    resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
+    resume_effects::<TRACE, R>(state, registry, trace, &flames);
     // A token summoned while a movement was still open enters once that movement is done.
     crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
     if state.phase == Phase::Over {
@@ -506,21 +507,10 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
 // Arrival effects compare the board with positions captured before dispatch.
 fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
     flames: &crate::catalog::collection_access::FlameSquares,
 ) {
-    if let Action::ActivateAbility { source_id, ability } = action {
-        // Every accepted unit activation interacts, regardless of its cost.
-        // StealArtifact explicitly lets the thief stay Stealthed.
-        if !matches!(ability, Activation::StealArtifact { .. })
-            && let Some(slot) = state.unit_index(source_id)
-        {
-            state.units[slot].begin_interaction();
-        }
-        crate::resting::mark(state, source_id);
-    }
     if crate::movement::pursuit::holds_entries(state) {
         // A unit that tapped for this action may die in the hunt, so see its tap first.
         crate::catalog::permanent_actions::after_action::<TRACE>(state, trace);

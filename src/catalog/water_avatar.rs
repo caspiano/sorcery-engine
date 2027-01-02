@@ -79,7 +79,6 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     let player = avatar.controller;
     let source = state.avatar_of_mut(player).expect("validated avatar");
     source.tapped = true;
-    source.interact();
     if TRACE {
         trace.push(TraceHit {
             card: avatar.card,

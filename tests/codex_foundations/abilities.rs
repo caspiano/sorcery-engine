@@ -736,7 +736,9 @@ fn infiltrated_minions_relinquish_control_after_their_special_abilities_resolve(
                 }
                 let p = branch.action_player();
                 let actions = offers(&branch, p);
-                let next = actions.first().copied().expect(def.name);
+                // Lord of Lies acts once both targets are declared. Until then a player can take it back.
+                let back = Action::ChooseTarget { target_id: None };
+                let next = *actions.iter().find(|&&reply| reply != back).or(actions.first()).expect(def.name);
                 branch.apply(Player::try_from(p).unwrap(), next).unwrap_or_else(|err| {
                     panic!("{} {activation:?}, then {next:?} failed: {err}", def.name)
                 });

@@ -451,7 +451,6 @@ pub(crate) fn activate_artifact_ability(
     if exceptional {
         let index = state.unit_index(bearer.id).expect("validated bearer");
         state.units[index].tapped = true;
-        state.units[index].begin_interaction();
     }
     if cast {
         state.record_mana_spent(player, access);

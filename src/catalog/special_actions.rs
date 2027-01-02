@@ -428,6 +428,14 @@ fn cemetery_cost(cemetery: &[CardId], index: usize) -> Option<u8> {
     (!cemetery[..index].contains(card)).then_some(mana)
 }
 
+/// Whether the banished card has the ability itself. The action names the Avatar only as its player's seat.
+pub(crate) fn is_cemetery_ability(
+    state: &GameState, player: PlayerId, source_id: u16, owner: PlayerId, index: usize,
+) -> bool {
+    state.avatar_of(player).is_some_and(|avatar| avatar.id == source_id)
+        && state.players.get(usize::from(owner)).is_some_and(|seat| cemetery_cost(&seat.cemetery, index).is_some())
+}
+
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
     let Some(avatar) = state.avatar_of(player) else { return };
     let mana = state.available_mana(player);

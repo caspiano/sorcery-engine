@@ -122,10 +122,6 @@ pub(crate) fn bind<const TRACE: bool, R: ScriptRegistry>(
             t.constricted_by = std::num::NonZeroU16::new(source);
         }
     }
-    // Finish the interaction after the optional step, even if Ward stopped the bind.
-    if let Some(i) = state.unit_index(source) {
-        state.units[i].begin_interaction();
-    }
     check_state_based_with::<TRACE, R>(state, registry, trace);
 }
 

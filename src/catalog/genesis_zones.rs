@@ -722,7 +722,6 @@ pub(crate) fn borrowed_site_ability<const TRACE: bool>(
 ) {
     let Some(slot) = state.unit_index(id) else { return };
     state.units[slot].tapped = true;
-    state.units[slot].begin_interaction();
     TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
     let at = state.units[slot].sq;
     open(state, Prompt::Site { player, rule: SiteRule::Reed, at });

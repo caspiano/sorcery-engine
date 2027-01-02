@@ -1,5 +1,6 @@
 //! Fast, zero-string-lookup legal action enumeration for sorcery-engine.
 
+pub(crate) mod acting;
 mod cargo;
 pub(crate) use cargo::Cargo;
 pub use cargo::{CargoGroup, GroupedActions};

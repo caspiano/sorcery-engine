@@ -954,7 +954,6 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
         (ActivateTapFaerieShoot { damage }, SiteTarget::Aim { unit_id, direction }) => {
             let ui = state.unit_index(unit_id).expect("validated site shooter");
             state.units[ui].tapped = true;
-            state.units[ui].begin_interaction();
             crate::combat::projectile::shoot_site_projectile::<TRACE, R>(
                 state, player, &site, direction, damage, registry, trace,
             );

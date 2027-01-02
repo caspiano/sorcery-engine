@@ -476,7 +476,6 @@ pub(crate) fn activate_artifact<const TRACE: bool, R: ScriptRegistry>(
     let bearer = bearer_of(state, player, &artifact).ok_or("no bearer")?;
     let index = state.unit_index(bearer.id).ok_or("no bearer")?;
     state.units[index].tapped = true;
-    state.units[index].begin_interaction();
     let ctx = EffectCtx {
         source_card: artifact.card,
         source_unit: Some(bearer.id),

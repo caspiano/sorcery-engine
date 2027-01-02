@@ -327,7 +327,6 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     }
     let unit = state.avatar_of_mut(player).expect("validated avatar");
     unit.tapped = true;
-    unit.interact();
     if let Some(earth) = rubble_after_earth(state, &avatar) {
         state.finish_later(Waiting::Site(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth }));
     }
@@ -475,7 +474,6 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     }
     let unit = state.avatar_of_mut(player).expect("validated avatar");
     unit.tapped = true;
-    unit.interact();
     if hand_idx.is_none() && matches!(avatar.card.atlas_play(),Some(AtlasPlay::TopAdjacentOnly {move_there:true})) {
         state.finish_later(Waiting::Site(SiteFollowUp::Pathfinder {
             avatar: avatar.id,
@@ -657,9 +655,7 @@ pub(crate) fn reveal_unplayable_top<const TRACE: bool>(
         if TRACE {
             trace.push(TraceHit { card, controller: player, hook_kind: HookKind::AtlasReveal });
         }
-        let avatar = state.avatar_of_mut(player).unwrap();
-        avatar.tapped = true;
-        avatar.interact();
+        state.avatar_of_mut(player).unwrap().tapped = true;
         return Ok(());
     }
     crate::catalog::genesis_zones::reveal_unplayable_settlers::<TRACE>(state, player, source_id, trace)

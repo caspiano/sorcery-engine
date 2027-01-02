@@ -249,14 +249,17 @@ pub(crate) fn respond<const TRACE: bool, R: crate::effects::ScriptRegistry>(
                     let turn = state.turn;
                     state.borrowed_abilities.lies_used.retain(|&(_, t)| t == turn);
                     state.borrowed_abilities.lies_used.push((lord, turn));
-                    // Both units are targeted at commitment. Resolve both Wards even if
-                    // one prevents the pair from fighting.
-                    let first_blocked = crate::effects::unit_ward_blocks(&mut state.units[a], actor);
-                    let second_blocked = crate::effects::unit_ward_blocks(&mut state.units[b], actor);
-                    if !first_blocked && !second_blocked {
-                        let attacker = state.units[a];
-                        crate::combat::spell_fight::<TRACE, R>(state, attacker, second, at, registry, trace);
-                    }
+                    crate::actions::acting::Actors::unit(lord).activate(state, |state| {
+                        // Both units are targeted at commitment. Resolve both Wards even if
+                        // one prevents the pair from fighting.
+                        let first_blocked = crate::effects::unit_ward_blocks(&mut state.units[a], actor);
+                        let second_blocked = crate::effects::unit_ward_blocks(&mut state.units[b], actor);
+                        if !first_blocked && !second_blocked {
+                            let attacker = state.units[a];
+                            crate::combat::spell_fight::<TRACE, R>(state, attacker, second, at, registry, trace);
+                        }
+                        Ok::<_, &'static str>(())
+                    })?;
                 }
             }
         }
