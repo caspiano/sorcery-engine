@@ -1,13 +1,10 @@
 Bound Spirit#Static/0	Disabled	Seasoned Sellsword#Static/0	Abilities	cannot-meet	-
-Cursed Iron#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
 Grösse Poltergeist#Activated/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
 Grösse Poltergeist#Activated/0	Control	Corruptor#Static/0	Type	cannot-meet	-
-Iron Shackles#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
 King Arthur#Static/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
 King Arthur#Static/0	Control	Corruptor#Static/0	Type	earlier-layer	-
 King of the Realm#Static/1	Control	Bodach Bogeyman#Static/0	Disabled	on-use	layer_pairs::a_carried_minion_is_disabled_exactly_while_it_is_carried
 King of the Realm#Static/1	Control	Corruptor#Static/0	Type	earlier-layer	ongoing_layers::corruptor_adds_types_before_control_and_keeps_the_original_tribe
-Magnetic Muzzle#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
 Mesmerism#Cast/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	layer_pairs::a_carried_minion_is_disabled_exactly_while_it_is_carried
 Mesmerism#Cast/0	Control	Corruptor#Static/0	Type	earlier-layer	layer_pairs::corruptors_types_follow_the_controller_before_every_control_effect
 Pied Piper of Hameln#Static/0	Control	Bailey#Static/0	Movement	on-use	layer_pairs::limits_on_enemy_movement_follow_the_current_controller
@@ -44,6 +41,3 @@ Puppet Master#Genesis/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
 Puppet Master#Genesis/0	Control	Corruptor#Static/0	Type	earlier-layer	layer_pairs::corruptors_types_follow_the_controller_before_every_control_effect
 Returned King#Static/1	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
 Returned King#Static/1	Control	Corruptor#Static/0	Type	earlier-layer	ongoing_layers::corruptor_adds_types_before_control_and_keeps_the_original_tribe
-Sir Tom Thumb#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
-Tabula Rasa#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
-Thieving Magpie#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-

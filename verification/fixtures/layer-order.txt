@@ -11,15 +11,12 @@ published	Pied Piper of Hameln#Static/0	Control	6+	Ruler of Thul#Static/0	Power	
 published	Pied Piper of Hameln#Static/0	Control	6+	Sir Yvain#Static/0	Power	6	direct
 published	Pied Piper of Hameln#Static/0	Control	6+	Torch and Pitchfork#Static/0	Power	6	direct
 review	Bound Spirit#Static/0	Disabled	5+	Seasoned Sellsword#Static/0	Abilities	5	none
-review	Cursed Iron#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
 review	Grösse Poltergeist#Activated/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
 review	Grösse Poltergeist#Activated/0	Control	4	Corruptor#Static/0	Type	2	via King of the Realm#Static/1
-review	Iron Shackles#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
 review	King Arthur#Static/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
 review	King Arthur#Static/0	Control	4	Corruptor#Static/0	Type	2	none
 review	King of the Realm#Static/1	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
 review	King of the Realm#Static/1	Control	4	Corruptor#Static/0	Type	2	direct
-review	Magnetic Muzzle#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
 review	Mesmerism#Cast/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
 review	Mesmerism#Cast/0	Control	4	Corruptor#Static/0	Type	2	none
 review	Pied Piper of Hameln#Static/0	Control	6+	Bailey#Static/0	Movement	5	none
@@ -56,6 +53,3 @@ review	Puppet Master#Genesis/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	non
 review	Puppet Master#Genesis/0	Control	4	Corruptor#Static/0	Type	2	via King of the Realm#Static/1
 review	Returned King#Static/1	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
 review	Returned King#Static/1	Control	4	Corruptor#Static/0	Type	2	direct
-review	Sir Tom Thumb#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
-review	Tabula Rasa#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
-review	Thieving Magpie#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
