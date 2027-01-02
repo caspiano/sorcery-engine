@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, CastTarget, DeckSpec, apply_action_with, create_game_with_first};
-use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::grid::{Loc, Region, nearby_mask};
 use sorcery_engine::state::{GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
@@ -50,7 +50,11 @@ fn water(sq: u8) -> bool { SITES[usize::from(sq)] == "Stream" }
 fn enemy(sq: u8) -> bool { ENEMIES.contains(&sq) }
 fn corner(sq: u8) -> bool { [0, 4, 15, 19].contains(&sq) }
 
-const RULES: [Rule; 12] = [
+fn no_ally_near(state: &GameState, at: Loc) -> bool {
+    !state.units.iter().any(|unit| unit.controller == 0 && unit.region == at.region && nearby_mask(at.sq, false) & 1 << unit.sq != 0)
+}
+
+const RULES: [Rule; 13] = [
     Rule { card: "Castle Servants", may: |_, _| false, must: |_, _| true },
     Rule { card: "Fey Changeling", may: |_, _| true, must: |_, _| true },
     Rule { card: "Roaming Monster", may: |_, _| true, must: |_, _| true },
@@ -63,6 +67,7 @@ const RULES: [Rule; 12] = [
     Rule { card: "The Ninth Legion", may: |_, _| false, must: |_, at| corner(at.sq) },
     Rule { card: "Forsaken", may: |_, _| false, must: |_, at| at.sq % 5 == 0 || at.sq % 5 == 4 },
     Rule { card: "Dormant Monstrosity", may: |_, _| false, must: |_, at| corner(at.sq) && at.region == Void },
+    Rule { card: "Lone Wolf", may: |_, _| true, must: no_ally_near },
 ];
 
 /// The levels at which this minion can be in the square, whatever its rule says.
@@ -120,5 +125,29 @@ fn a_harbinger_mark_adds_a_place_without_lifting_a_restriction() {
                 assert_eq!(offered, expected, "{card} {at:?} with {marked} marked");
             }
         }
+    }
+}
+
+/// "Any location without allies nearby": an ally is nearby only in the same region. The Void's site is in the void too.
+#[test]
+fn lone_wolf_looks_for_allies_in_its_own_region() {
+    let places = |state: &GameState| -> Vec<Loc> {
+        everywhere().filter(|at| expand_actions_without_hooks(state, 0)
+            .contains(&Action::CastMinion { hand_idx: 0, sq: at.sq, region: at.region })).collect()
+    };
+    let at = |sq, region| Loc { sq, region };
+    let mut state = realm("Avatar of Earth", "Lone Wolf");
+    let before = places(&state);
+    assert!(before.contains(&at(1, Underground)) && !before.contains(&at(1, Surface)), "the Avatar is above");
+    assert!(before.contains(&at(18, Surface)) && before.contains(&at(18, Underground)));
+    summon_token_at(&mut state, "Foot Soldier", 0, 14, Underground).unwrap();
+    let after = places(&state);
+    assert!(after.contains(&at(18, Surface)) && !after.contains(&at(18, Underground)), "the ally is below");
+
+    for (name, offered) in [("Valley", true), ("The Void", false)] {
+        let mut state = realm("Avatar of Earth", "Lone Wolf");
+        state.sites[16] = Some(Site::played(card_by_name(name).unwrap(), 1, 16));
+        summon_token_at(&mut state, "Forsaken", 0, 15, Void).unwrap();
+        assert_eq!(places(&state).contains(&at(16, Surface)), offered, "{name}");
     }
 }

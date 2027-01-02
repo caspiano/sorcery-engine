@@ -219,11 +219,21 @@ impl Place {
             Self::Corner => edge_row(0) | edge_row(GRID_H - 1),
             Self::OuterColumn => (0..GRID_H).fold(0, |mask, y| mask | edge_row(y)),
             Self::Void => if region == Region::Void { u32::MAX } else { 0 },
-            Self::WithoutNearbyAllies => if region == Region::Surface {
-                crate::catalog::minion_combat::squares_without_nearby_allies(state, player, terrain.wrap)
-            } else { 0 },
+            Self::WithoutNearbyAllies => !near_allies(state, player, region, terrain),
         }
     }
+}
+
+/// The squares where a location in this region has one of the player's units nearby. They have to share a region.
+fn near_allies(state: &GameState, player: PlayerId, region: Region, terrain: &TerrainMasks) -> u32 {
+    let near = |region: Region| {
+        let allies = state.units.iter().filter(|unit| unit.controller == player)
+            .flat_map(|unit| geometry::locations(state, unit))
+            .filter(|&at| geometry::regions_at(state, at) & (1 << region as u8) != 0)
+            .fold(0, |mask, at| mask | bit(at.sq));
+        geometry::surrounding_squares(allies, terrain.wrap, true)
+    };
+    near(region) | near(Region::Void) & terrain.void_overlap
 }
 
 pub(crate) fn locations(
