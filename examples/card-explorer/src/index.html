@@ -53,6 +53,7 @@
               <p>Name drawn with Hellplague by Ilja Moltšanov, SUVA Type Foundry.</p>
             </footer>
           </div>
+          <button id="ownedOpen"></button>
         </div>
       </aside>
 
@@ -204,6 +205,24 @@
       </aside>
     </main>
 
+    <dialog id="owned" aria-labelledby="ownedTitle">
+      <h2 id="ownedTitle">Cards you own</h2>
+      <p>Open a CSV from your collection app, or paste a list. It stays in this browser.</p>
+      <textarea
+        id="ownedText"
+        rows="8"
+        aria-labelledby="ownedTitle"
+        placeholder="4 Bless&#10;2 Riptide"
+      ></textarea>
+      <small id="ownedNote" role="status"></small>
+      <div class="actions">
+        <button id="ownedFile" autofocus>Open file…</button>
+        <button id="ownedSave">Save list</button>
+        <button id="ownedForget">Remove all</button>
+        <button id="ownedClose">Close</button>
+        <input id="ownedPicker" type="file" accept=".txt,.csv,.tsv,.json,text/*" hidden />
+      </div>
+    </dialog>
     <dialog id="zoom" aria-labelledby="zoomName">
       <header>
         <div id="zoomTitle"></div>

@@ -10,11 +10,10 @@ import {
   togglePart,
 } from "../src/search/query-text";
 import { quote } from "../src/search/syntax";
-import { knowsOwned, rows, search } from "./helpers";
+import { rows, search } from "./helpers";
 
 const spelling = createSpelling(rows);
-const offered = ["element", "type", "subtype", "keyword", "cost", "scope", "effect"];
-if (knowsOwned) offered.push("owned");
+const offered = ["element", "type", "subtype", "keyword", "cost", "scope", "effect", "owned"];
 const spellingOf = (field: string, value: string) =>
   offered.includes(field) ? spelling(field, value) : undefined;
 
@@ -33,9 +32,9 @@ test("typed filters come back with the catalogue's spelling", () => {
     element: { Water: "included" },
     type: { Minion: "included" },
     subtype: { Spirit: "excluded", Dragon: "excluded", Faerie: "included" },
-    ...(knowsOwned ? { owned: { 0: "excluded" } } : {}),
+    owned: { 0: "excluded" },
   });
-  if (knowsOwned) assert.equal(read(query).text, "");
+  assert.equal(read(query).text, "");
   assert.deepEqual(filtersIn("(type:Magic | type:Site) riptide"), {
     type: { Magic: "included", Site: "included" },
   });

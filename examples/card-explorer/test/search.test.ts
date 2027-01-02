@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { compile, UnknownFieldError } from "../src/search/compile";
-import { checkSearch, knowsOwned, rows, search, testWithExtra } from "./helpers";
+import { checkSearch, rows, search, testWithExtra } from "./helpers";
 
 test("whole word versus fragment", () => {
   assert(search("text:here").length > search("word:here").length);
@@ -108,7 +108,7 @@ test("two numbers on a card can be compared", () => {
   }
 });
 
-test.skipIf(!knowsOwned)("every card is either owned or not", () => {
+test("every card is either owned or not", () => {
   assert.equal(search("owned>0").length + search("owned:0").length, rows.length);
 });
 

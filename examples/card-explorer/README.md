@@ -44,7 +44,7 @@ Under the cards, **Also bring** lists what the deck needs on the table: the basi
 
 **Pack** puts a tick beside each card, to use while you take the cards out of their boxes. The strip at the top fills in as you go.
 
-The deck and the ticks stay in the browser.
+**Add the cards you own** in the sidebar takes a CSV or a list, and adds owned counts to the cards, filters and charts. The deck, the ticks and these counts stay in the browser. There is no account, and a built page never holds them.
 
 ## How it works
 
@@ -65,12 +65,12 @@ To follow one search, start at `src/page/results.ts`. It asks `rowsMatching` in 
 
 `--extra file.json` adds what the engine cannot know:
 
-| Key                                 | Adds                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `cards.<name>`                      | Fields for one card, such as `seen`, `hits` and `removes` from test games, or `owned` |
-| `related.with`                      | **Played with**, from public decks                                                    |
-| `related.similar`                   | **Similar rules**                                                                     |
-| `related.duels`, `related.matchups` | **Counters**                                                                          |
-| `meta.boards`                       | How many boards the test games used                                                   |
+| Key                                 | Adds                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `cards.<name>`                      | Fields for one card, such as `seen`, `hits` and `removes` from test games |
+| `related.with`                      | **Played with**, from public decks                                        |
+| `related.similar`                   | **Similar rules**                                                         |
+| `related.duels`, `related.matchups` | **Counters**                                                              |
+| `meta.boards`                       | How many boards the test games used                                       |
 
 The page hides whatever is missing.

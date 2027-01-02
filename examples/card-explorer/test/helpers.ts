@@ -9,12 +9,14 @@ import { createSuggester } from "../src/search/suggest";
 
 /* The tests read the data out of a built page, so they check what people get. */
 
-const pagePath =
+export const pagePath =
   process.env.EXPLORER_PAGE ?? `${import.meta.dir}/../../../target/card-explorer.html`;
 const page = await Bun.file(pagePath).text();
 const json = page.split('<script id="data" type="application/json">')[1].split("</script>")[0];
 
 export const { cards, related, meta } = JSON.parse(json) as PageData;
+// A browser adds what somebody owns. Here it is some of the cards.
+cards.forEach((card, index) => (card.owned = index % 3));
 export const rows = cards.map(prepareCard);
 export const lookup = createRelatedLookup(related, rows);
 
@@ -25,10 +27,9 @@ export const cardOf = (name: string) => rowOf(name).card;
 /** For tests that need the data of `--extra`. The engine cannot supply it. */
 export const testWithExtra = test.skipIf(!related.duels);
 
-export const knowsOwned = !!meta.collection;
 export const shortlist = ["Shellycoat", "Sugarplum Pixies"];
 const searchOptions = {
-  knowsOwned,
+  knowsOwned: true,
   relate: (field: string, value: string) => lookup.find(field, value, shortlist).cards,
 };
 

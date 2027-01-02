@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { fold } from "../src/data/names";
-import { deckAddress, readDeck } from "../src/deck/import";
-import { cards } from "./helpers";
+import { deckAddress, readDeck, readOwned } from "../src/deck/import";
+import { cards, pagePath } from "./helpers";
 
 const byName = new Map(cards.map((card) => [fold(card.name), card]));
 const read = (text: string) => {
@@ -80,4 +80,22 @@ test("only links to decks on the official site are followed", () => {
   ]) {
     assert.throws(() => deckAddress(link), /Only links/);
   }
+});
+
+test("an export of a collection counts every printing of a card", () => {
+  const csv =
+    "id,kind,folder,name,set,finish,quantity,notes\n" +
+    'a,folder,Box,Riptide,Beta,Standard,2,\nb,folder,Box,Riptide,Alpha,Foil,1,"old, worn"\n' +
+    "c,folder,Binder,Maelström,Beta,Standard,1,\ne,folder,Binder,Skeleton,Beta,Standard,2,\nd,folder,Binder,No Such Card,Beta,Standard,1,\n";
+  const { owned, unknown } = readOwned(csv, (name) => byName.get(fold(name)));
+  const counts = Object.fromEntries([...owned].map(([{ name }, count]) => [name, count]));
+  assert.deepEqual(counts, { Riptide: 3, Maelström: 1, Skeleton: 2 });
+  assert.deepEqual(unknown, ["1 No Such Card"]);
+  const named = readOwned("card name,quantity\nRiptide,4", (name) => byName.get(fold(name)));
+  assert.equal([...named.owned.values()][0], 4);
+});
+
+test("a built page never holds what somebody owns", async () => {
+  const page = await Bun.file(pagePath).text();
+  assert(!page.includes('"owned":'));
 });

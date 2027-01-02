@@ -22,12 +22,7 @@ export interface ImportedDeck {
 type FindCard = (name: string) => Card | undefined;
 
 export function readDeck(text: string, find: FindCard): ImportedDeck {
-  const source = text.trim();
-  let name = "";
-  let entries: Entry[];
-  if (/^[[{]/.test(source) && !find(source)) ({ name, entries } = readJson(source));
-  else entries = readCsv(source) ?? readList(source, find);
-
+  const { name, entries } = readEntries(text, find);
   const deck: ImportedDeck = {
     name,
     picks: new Map(),
@@ -35,19 +30,46 @@ export function readDeck(text: string, find: FindCard): ImportedDeck {
     unknown: [],
     skipped: 0,
   };
-  for (const { name, count, zone = "" } of entries) {
-    const card = find(name) ?? find(name.replace(/\s*[([][^)\]]*[)\]]$/, ""));
-    if (!card || !Number.isSafeInteger(count) || count < 1) deck.unknown.push(`${count} ${name}`);
+  for (const entry of entries) {
+    const { count, zone = "" } = entry;
+    const card = cardIn(entry, find);
+    if (!card) deck.unknown.push(`${count} ${entry.name}`);
     else if (card.token || /^(maybe|review)/i.test(zone.trim())) deck.skipped += count;
     else {
       // Exports also call the Collection a reserve or a sideboard.
       const isInCollection = /^(collection|reserve|side)/i.test(zone.trim());
-      const pile = isInCollection ? deck.collection : deck.picks;
-      pile.set(card, (pile.get(card) ?? 0) + count);
+      addCopies(isInCollection ? deck.collection : deck.picks, card, count);
     }
   }
   return deck;
 }
+
+/** The cards in an export of everything somebody owns. Each printing and each token counts. */
+export function readOwned(text: string, find: FindCard) {
+  const owned = new Map<Card, number>();
+  const unknown: string[] = [];
+  for (const entry of readEntries(text, find).entries) {
+    const card = cardIn(entry, find);
+    if (card) addCopies(owned, card, entry.count);
+    else unknown.push(`${entry.count} ${entry.name}`);
+  }
+  return { owned, unknown };
+}
+
+function readEntries(text: string, find: FindCard): { name: string; entries: Entry[] } {
+  const source = text.trim();
+  if (/^[[{]/.test(source) && !find(source)) return readJson(source);
+  return { name: "", entries: readCsv(source) ?? readList(source, find) };
+}
+
+/** The card of an entry. A printing or a finish can follow the name, as in `Riptide (Beta)`. */
+function cardIn({ name, count }: Entry, find: FindCard): Card | undefined {
+  if (!Number.isSafeInteger(count) || count < 1) return undefined;
+  return find(name) ?? find(name.replace(/\s*[([][^)\]]*[)\]]$/, ""));
+}
+
+const addCopies = (pile: Map<Card, number>, card: Card, count: number) =>
+  pile.set(card, (pile.get(card) ?? 0) + count);
 
 // Lists
 
@@ -88,7 +110,7 @@ function readCsv(text: string): Entry[] | undefined {
   const separator = text.split("\n", 1)[0].includes("\t") ? "\t" : ",";
   const [header, ...rows] = splitCells(text, separator);
   const columns = header.map((title) => title.trim().toLowerCase());
-  const nameAt = columns.findIndex((title) => title === "name" || title === "card");
+  const nameAt = columns.findIndex((title) => /^(card( ?name)?|name)$/.test(title));
   const countAt = columns.findIndex((title) => countNames.includes(title));
   const zoneAt = columns.findIndex((title) => zoneNames.includes(title));
   if (nameAt < 0 || countAt < 0) return undefined;

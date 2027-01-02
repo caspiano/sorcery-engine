@@ -17,6 +17,7 @@ import { readRanking, renderRanking } from "./page/ranking";
 import { renderError, renderResults, setUpResults, sortRows } from "./page/results";
 import { setUpSelectMenus } from "./page/select-menu";
 import { setUpDeck } from "./page/deck";
+import { setUpOwned } from "./page/owned";
 import {
   onRender,
   onSearch,
@@ -185,5 +186,6 @@ setUpResults();
 setUpCardDialog();
 setUpAutocomplete();
 setUpDeck();
+setUpOwned();
 window.addEventListener("hashchange", restoreFromAddress);
 restoreFromAddress();

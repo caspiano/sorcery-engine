@@ -28,6 +28,7 @@ export interface Card {
   /** Kinds of card it can affect or remove, from the same games. */
   hits: string[];
   removes: string[];
+  /** Copies somebody owns, which only their browser knows. */
   owned?: number;
 }
 
@@ -149,5 +150,5 @@ export interface Duels {
 export interface PageData {
   cards: Card[];
   related: RelatedData;
-  meta: { engine: string; images: string; boards?: number; collection?: string };
+  meta: { engine: string; images: string; boards?: number };
 }

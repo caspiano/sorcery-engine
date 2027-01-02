@@ -149,6 +149,38 @@
   line-height: 1.4;
 }
 
+/* The cards somebody owns */
+#owned {
+  width: min(460px, 94vw);
+  padding: 18px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: var(--ink);
+}
+#owned h2,
+#owned p {
+  margin: 0 0 8px;
+}
+#owned textarea {
+  width: 100%;
+}
+#owned small {
+  display: block;
+  min-height: 18px;
+  margin: 4px 0;
+}
+#ownedClose {
+  margin-left: auto;
+}
+#ownedOpen {
+  min-height: 30px;
+  background: none;
+  border-color: var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 @media (max-width: 760px) {
   #zoom {
     width: 100vw;
@@ -186,5 +218,12 @@
   /* Too many buttons to keep in view on a phone */
   #related .relations {
     position: static;
+  }
+}
+@media (max-width: 760px) {
+  /* At the end of a long list nobody would find it. */
+  #ownedOpen {
+    order: -1;
+    min-height: 40px;
   }
 }

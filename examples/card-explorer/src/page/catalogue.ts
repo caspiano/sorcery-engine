@@ -10,7 +10,23 @@ import { byId } from "./dom";
 const data = JSON.parse(byId("data").textContent!) as PageData;
 
 export const { cards, related, meta } = data;
-export const knowsOwned = !!meta.collection;
+
+export const ownedKey = "card-explorer-owned";
+/** Whether somebody told this browser which cards they own. */
+export const knowsOwned = readOwnedCopies();
+
+/** Gives each card its copies, before the search reads them. */
+function readOwnedCopies(): boolean {
+  let owned: Record<string, unknown> | null = null;
+  try {
+    owned = JSON.parse(localStorage.getItem(ownedKey) ?? "null");
+  } catch {
+    // Without storage the page does not know.
+  }
+  if (!owned) return false;
+  for (const card of cards) card.owned = Number(owned[card.name]) || 0;
+  return true;
+}
 
 export const cardRows = cards
   .map(prepareCard)
