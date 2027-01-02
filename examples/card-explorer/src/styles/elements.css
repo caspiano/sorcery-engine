@@ -15,14 +15,10 @@ body {
   font: 13px/1.55 var(--body);
   font-variant-numeric: tabular-nums;
 }
-h1,
 h2,
 h3 {
   margin: 0;
   font-weight: 400;
-}
-h1 {
-  font: clamp(24px, 2.25vw, 32px) / 1.1 var(--serif);
 }
 h2 {
   margin: 12px 0 6px;

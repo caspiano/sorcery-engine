@@ -30,7 +30,7 @@ export function renderCurve(
   const counts = bars.map(({ cost, count }) => `${count} at ${cost}`).join(", ");
   target.setAttribute(
     "aria-label",
-    onPick ? "Filter by mana cost" : `Shortlist mana curve · ${counts}`,
+    onPick ? "Filter by mana cost" : `Mana curve of the deck · ${counts}`,
   );
 }
 

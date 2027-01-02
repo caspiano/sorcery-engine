@@ -25,7 +25,7 @@ export const state = {
   matches: [] as Row[],
   /** Set while the query has a related-card term, which then orders the results. */
   ranking: null as Ranking | null,
-  /** The shortlist: card name to copies. */
+  /** The deck: card name to copies. */
   picks: new Map<string, number>(),
 };
 
@@ -39,6 +39,12 @@ export function onRender(callback: () => void) {
   render = callback;
 }
 export const renderPage = () => render();
+
+let showResults = () => {};
+/** Called when a button elsewhere on the page starts a search. */
+export function onSearch(callback: () => void) {
+  showResults = callback;
+}
 
 export const showsAbilities = () => state.view === "abilities";
 export const visibleRows = () => (showsAbilities() ? abilityRows : cardRows);
@@ -58,6 +64,7 @@ export function setQuery(query: string) {
   searchBox.value = query;
   readQuery();
   render();
+  showResults();
 }
 
 /** Narrows the current query by one more term. */

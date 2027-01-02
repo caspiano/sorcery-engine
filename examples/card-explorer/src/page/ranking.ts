@@ -22,8 +22,8 @@ export function readRanking(query: string) {
   const isRankedSort = sort === "match" || sort === "together";
   const ranking = (state.ranking = rankingFor(query));
 
-  // Player counts exist for one named card, not for a whole shortlist or the other relations.
-  const hasPlayers = ranking?.field === "with" && !isShortlist(ranking);
+  // Player counts exist for one named card, not for a whole deck or the other relations.
+  const hasPlayers = ranking?.field === "with" && !isDeck(ranking);
   for (const option of sortMenu.options) {
     if (option.value === "match") option.hidden = !ranking;
     if (option.value === "together") option.hidden = !hasPlayers;
@@ -48,7 +48,7 @@ function rankingFor(query: string): Ranking | null {
   }
 }
 
-const isShortlist = ({ field, value }: Ranking) =>
+const isDeck = ({ field, value }: Ranking) =>
   (field === "with" || field === "counters") && fold(value) === "picked";
 
 /** Puts another term in place of the one that ranks the results. */
@@ -78,10 +78,19 @@ function createIdeaPanel(ranking: Ranking): HTMLElement[] {
 }
 
 function createCardPanel(ranking: Ranking): HTMLElement[] {
-  const forShortlist = isShortlist(ranking);
+  const forDeck = isDeck(ranking);
   const tabs = create("div", null, "actions");
-  tabs.append(create("b", forShortlist ? "Suggestions for your shortlist" : ranking.name));
-  if (!forShortlist) {
+  tabs.append(
+    create(
+      "b",
+      forDeck
+        ? ranking.field === "with"
+          ? "Played with your deck"
+          : "Counters to your deck"
+        : ranking.name,
+    ),
+  );
+  if (!forDeck) {
     for (const { field, label } of relationTabs) {
       const tab = button(label, () => replaceTerm(ranking, field, ranking.name ?? ranking.value));
       setPressed(tab, field === ranking.field);
@@ -97,8 +106,8 @@ function createCardPanel(ranking: Ranking): HTMLElement[] {
     const question = (label: string) => `${words.get(label)} ${ranking.name}`;
     content.push(createWayButtons(ranking, countWays(ranking), question));
   }
-  content.push(create("small", sourceText(ranking, forShortlist)));
-  const warning = ranking.field === "with" && !forShortlist && noPartnersText(ranking.name!);
+  content.push(create("small", sourceText(ranking, forDeck)));
+  const warning = ranking.field === "with" && !forDeck && noPartnersText(ranking.name!);
   if (warning) content.push(create("p", warning));
   return content;
 }
@@ -144,20 +153,20 @@ function createWayButtons(
 }
 
 /** Says what the results are based on. */
-function sourceText(ranking: Ranking, forShortlist: boolean): string {
+function sourceText(ranking: Ranking, forDeck: boolean): string {
   const { field } = ranking;
-  if (field === "counters") return counterSource(ranking, forShortlist);
+  if (field === "counters") return counterSource(ranking, forDeck);
   if (field === "purpose") return relationHelp.purpose;
   if (field === "similar") return `${relationHelp.similar} From the deck builder’s index.`;
   const lists = `${related.lists!.toLocaleString()} legal public Constructed lists by ${related.players!.toLocaleString()} players, to ${related.until}.`;
-  return forShortlist
-    ? `Cards most often played with your picks in ${lists}`
+  return forDeck
+    ? `Cards most often played with the cards of your deck in ${lists}`
     : `${relationHelp.with} From ${lists}`;
 }
 
-function counterSource({ name }: Ranking, forShortlist: boolean): string {
-  if (forShortlist) {
-    return "Cards that answer the most of your shortlist, from test games against each of your picks.";
+function counterSource({ name }: Ranking, forDeck: boolean): string {
+  if (forDeck) {
+    return "Cards that answer the most of your deck, from test games against each of its cards.";
   }
   if (!name || cardOf(name).type !== "Avatar" || !related.matchups) return answerHelp(name ?? "");
   const { rows, games, until } = related.matchups;

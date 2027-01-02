@@ -7,11 +7,6 @@
     <link rel="stylesheet" href="styles/index.css" />
   </head>
   <body>
-    <header>
-      <h1>Card explorer</h1>
-      <small id="total"></small>
-    </header>
-
     <div class="searchbox">
       <input
         type="search"
@@ -40,28 +35,32 @@
       </div>
     </div>
 
-    <main>
-      <aside>
-        <details id="filters" open>
-          <summary>Filters</summary>
-          <div class="stack">
-            <div class="curve" id="curve" role="group" aria-label="Filter by mana cost"></div>
-            <label class="by">
-              Filter by
-              <select id="facet" data-searchable aria-label="Filter by"></select>
-            </label>
-            <small id="fieldHelp"></small>
-            <input id="valueSearch" type="search" aria-label="Find filter values" />
-            <small class="hint">Click to include, twice to exclude</small>
-            <label id="alternatives" hidden>
-              <input id="broaden" type="checkbox" />Show alternatives
-            </label>
-            <div id="facets"></div>
-          </div>
-        </details>
+    <!-- On a narrow page one of the three columns shows at a time. -->
+    <nav id="panels" role="group" aria-label="Show">
+      <button data-panel="results">Results</button>
+      <button data-panel="filters">Filters</button>
+      <button data-panel="deck">Deck</button>
+    </nav>
+
+    <main data-panel="results">
+      <aside id="filters" aria-label="Filters">
+        <div class="stack">
+          <div class="curve" id="curve" role="group" aria-label="Filter by mana cost"></div>
+          <label class="by">
+            Filter by
+            <select id="facet" data-searchable aria-label="Filter by"></select>
+          </label>
+          <small id="fieldHelp"></small>
+          <input id="valueSearch" type="search" aria-label="Find filter values" />
+          <small class="hint">Click to include, twice to exclude</small>
+          <label id="alternatives" hidden>
+            <input id="broaden" type="checkbox" />Show alternatives
+          </label>
+          <div id="facets"></div>
+        </div>
       </aside>
 
-      <section>
+      <section id="results">
         <div class="line">
           <h2 id="count" aria-live="polite"></h2>
           <div id="err" role="alert"></div>
@@ -82,6 +81,7 @@
               <select id="sort">
                 <option value="match" hidden>Best match</option>
                 <option value="together" hidden>Players together ↓</option>
+                <option value="fit" hidden>Fits the deck ↓</option>
                 <option value="name">Name</option>
                 <option value="cost">Cost ↑</option>
                 <option value="power">Power ↓</option>
@@ -109,39 +109,44 @@
         <div id="rows"></div>
         <button id="more">Show more</button>
       </section>
-    </main>
 
-    <details id="tray">
-      <summary id="traySummary"></summary>
-      <div id="trayBody">
-        <div class="actions">
-          <button id="trayCounters">Show counters</button>
-          <button id="traySuggest">Suggest cards</button>
-          <button id="trayShow">Show in results</button>
-          <button id="trayCopy">Copy list</button>
-          <button id="trayPaste" aria-expanded="false">Paste a decklist</button>
-          <button id="trayClear">Clear shortlist</button>
-          <button id="trayUndo" hidden>Undo</button>
-          <small id="trayNote" role="status"></small>
+      <aside id="deck" aria-label="Deck">
+        <div class="line">
+          <h2 id="deckCount"></h2>
+          <nav class="actions">
+            <button id="deckUndo" hidden>Undo</button>
+            <button id="deckCopy">Copy</button>
+            <button id="deckPaste" aria-expanded="false">Paste</button>
+            <button id="deckClear">Clear</button>
+          </nav>
         </div>
+        <small id="deckNote" role="status"></small>
         <div id="paste" hidden>
           <textarea
             id="pasteText"
             rows="7"
             aria-label="Decklist"
-            placeholder="2 Shellycoat&#10;1 Nelly Longarms"
+            placeholder="1 Waveshaper&#10;2 Shellycoat&#10;1 Nelly Longarms"
           ></textarea>
-          <button id="pasteAdd">Add to shortlist</button>
+          <button id="pasteAdd">Add to the deck</button>
         </div>
-        <div id="trayCards">
-          <div>
-            <div class="curve" id="trayCurve" role="img"></div>
-            <small id="trayNeeds"></small>
+        <div id="deckBody">
+          <div class="curve" id="deckCurve" role="img"></div>
+          <div id="deckElements"></div>
+          <nav class="actions" aria-label="Find cards for this deck">
+            <button id="deckFit">Cards that fit</button>
+            <button id="deckPartners">Played with</button>
+            <button id="deckCounters">Counters</button>
+          </nav>
+          <div id="deckTabs" role="group" aria-label="About this deck">
+            <button data-tab="cards">Cards</button>
+            <button data-tab="abilities">Abilities</button>
+            <button data-tab="synergies">Synergies</button>
           </div>
-          <div id="trayList"></div>
+          <div id="deckView"></div>
         </div>
-      </div>
-    </details>
+      </aside>
+    </main>
 
     <dialog id="zoom" aria-label="Card">
       <div class="line">
@@ -157,6 +162,7 @@
     </dialog>
 
     <footer>
+      <p id="total"></p>
       Unofficial fan project, not affiliated with or endorsed by Erik’s Curiosa Limited. Sorcery:
       Contested Realm, its card text and its card images belong to Erik’s Curiosa Limited and its
       artists.

@@ -1,0 +1,151 @@
+/* The − and + buttons beside a card */
+.step {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+}
+.step button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-color: var(--line);
+}
+.step output {
+  min-width: 26px;
+  text-align: center;
+}
+.step[data-n="0"] output {
+  color: var(--muted);
+}
+/* Cards in the deck stand out in the results. */
+.step:not([data-n="0"]) output {
+  color: var(--accent);
+}
+.step output.over {
+  color: var(--bad);
+}
+.fit {
+  margin-top: 4px;
+  color: var(--link);
+  font-size: 12px;
+}
+
+#deck,
+#deckBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+#deck h2 {
+  margin: 0;
+}
+#deck .actions button {
+  min-height: 26px;
+  padding: 2px 8px;
+}
+#deckNote:empty,
+#deckElements:empty {
+  display: none;
+}
+#paste button {
+  margin-top: 6px;
+}
+#deckElements {
+  font-size: 12px;
+}
+#deckElements div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+#deckElements b {
+  font-weight: 400;
+}
+#deckElements span {
+  color: var(--muted);
+  text-align: right;
+}
+#deckElements .over {
+  color: var(--bad);
+}
+
+#deckTabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+#deckTabs button {
+  flex: 1;
+  padding: 4px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+#deckTabs button:hover,
+#deckTabs button[aria-pressed="true"] {
+  color: var(--ink);
+}
+#deckTabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+#deckView {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  font-size: 12px;
+}
+#deckView h3 {
+  display: flex;
+  justify-content: space-between;
+  padding-right: 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+#deckView > * ~ h3 {
+  margin-top: 14px;
+}
+#deckView .line {
+  flex-wrap: nowrap;
+  border-top: 1px solid var(--hair);
+}
+#deckView .step {
+  margin: 2px 0;
+}
+
+/* A bar as long as its share of the most common value */
+.meter {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 6px;
+  background: linear-gradient(to right, var(--well) var(--n), transparent var(--n));
+  border: 0;
+  text-align: left;
+}
+.meter b {
+  font-weight: 400;
+}
+
+.synergy {
+  padding: 7px 0;
+  border-top: 1px solid var(--hair);
+}
+.synergy > .open {
+  color: var(--accent);
+  font-size: 13px;
+}
+.synergy div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+  padding-left: 52px;
+}
+.synergy small {
+  width: 40px;
+  margin-left: -52px;
+}

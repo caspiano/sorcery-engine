@@ -18,10 +18,10 @@ import {
 import { readRanking, renderRanking } from "./page/ranking";
 import { renderError, renderResults, setUpResults, sortRows } from "./page/results";
 import { setUpSelectMenus } from "./page/select-menu";
-import { setUpShortlist } from "./page/shortlist";
+import { setUpDeck } from "./page/deck";
 import {
-  narrowScreen,
   onRender,
+  onSearch,
   readQuery,
   rowsMatching,
   searchBox,
@@ -131,13 +131,18 @@ function setUpSearch() {
   });
 }
 
-/** On a narrow page the filters fold away, so the results come first. */
-function setUpNarrowScreen() {
-  const foldAway = () => {
-    byId<HTMLDetailsElement>("filters").open = !narrowScreen.matches;
+/** A narrow page shows the results, the filters or the deck. A wide one shows all three. */
+function setUpPanels() {
+  const main = document.querySelector("main")!;
+  const buttons = [...byId("panels").children] as HTMLButtonElement[];
+  const show = (panel: string) => {
+    main.dataset.panel = panel;
+    for (const button of buttons) setPressed(button, button.dataset.panel === panel);
   };
-  narrowScreen.onchange = foldAway;
-  foldAway();
+  for (const button of buttons) button.onclick = () => show(button.dataset.panel!);
+  // A search asked for from another panel brings its results into view.
+  onSearch(() => show("results"));
+  show("results");
 }
 
 function showTotals() {
@@ -146,19 +151,19 @@ function showTotals() {
     `${cards.length.toLocaleString()} cards`,
     `${abilities.length.toLocaleString()} abilities`,
     `engine ${meta.engine}`,
-  ].join("   /   ");
+  ].join(" · ");
 }
 
 onRender(render);
 showTotals();
 fillFieldMenus();
 setUpSelectMenus();
-setUpNarrowScreen();
+setUpPanels();
 setUpSearch();
 setUpFilters();
 setUpResults();
 setUpCardDialog();
 setUpAutocomplete();
-setUpShortlist();
+setUpDeck();
 window.addEventListener("hashchange", restoreFromAddress);
 restoreFromAddress();

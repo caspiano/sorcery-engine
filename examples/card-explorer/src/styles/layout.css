@@ -1,9 +1,8 @@
 body {
-  max-width: 1500px;
+  max-width: 1800px;
   margin: auto;
-  padding: 14px 24px 40px;
+  padding: 6px 24px 40px;
 }
-header,
 .line,
 .actions {
   display: flex;
@@ -11,12 +10,8 @@ header,
   flex-wrap: wrap;
   gap: 6px;
 }
-header,
 .line {
   justify-content: space-between;
-}
-header {
-  align-items: baseline;
 }
 footer {
   margin: 20px 0;
@@ -27,18 +22,20 @@ footer {
 
 main {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: 230px minmax(0, 1fr) 300px;
+  gap: 26px;
   min-width: 0;
   margin-top: 6px;
 }
-section {
+#results {
   min-width: 0;
+  container: results / inline-size;
 }
 aside {
   position: sticky;
-  top: 66px;
+  top: 62px;
   align-self: start;
+  max-height: calc(100vh - 74px);
 }
 
 .actions {
@@ -64,22 +61,39 @@ aside {
   color: var(--bad);
 }
 
-/* The search and the shortlist stay in view, so a focused row stops clear of both. */
-section,
+/* The search stays in view, so a focused row stops clear of it. */
+#results,
 #rows button,
 #rows summary {
-  scroll-margin: 70px 0 60px;
+  scroll-margin: 70px 0 20px;
+}
+
+#panels {
+  display: none;
+}
+#panels button {
+  flex: 1;
 }
 
 @media (max-width: 1000px) {
   body {
-    padding: 12px;
+    padding: 4px 12px 12px;
+  }
+  #panels {
+    display: flex;
+    gap: 6px;
+  }
+  main:not([data-panel="results"]) #results,
+  main:not([data-panel="filters"]) #filters,
+  main:not([data-panel="deck"]) #deck {
+    display: none;
   }
   main {
     display: block;
+    margin-top: 12px;
   }
   aside {
     position: static;
-    margin-bottom: 12px;
+    max-height: none;
   }
 }

@@ -9,11 +9,7 @@ import type { RelatedCard, RelatedCards, Way } from "./types";
  */
 
 /** How strongly a card is tied to an idea. Cards that act on it come first. */
-const ACTS = 4;
-const DEPENDS = 3;
-const MENTIONS = 2;
-const HAS = 1;
-const SIDE_EFFECT = 0;
+export const cardTouch = { acts: 4, depends: 3, mentions: 2, has: 1, sideEffect: 0 };
 
 interface IndexedTerm {
   op: string;
@@ -38,6 +34,7 @@ interface IndexedCard {
   answers: string[];
   name: string;
   text: string;
+  sentences: string[];
 }
 
 interface Idea {
@@ -47,8 +44,14 @@ interface Idea {
   waysByCard: Map<string, Way[]>;
 }
 
+/** One idea that a card touches, and how. */
+export interface IdeaOfCard {
+  name: string;
+  ways: Way[];
+}
+
 export function createIdeas(rows: Row[], popularity: (name: string) => number) {
-  const stemsOf = memoise((text: string) => wordsIn(text).map(stem).join(" "));
+  const stemsOf = memoise(stemsIn);
   const cache = new Map<string, RelatedCards>();
   let index:
     { cards: IndexedCard[]; names: Map<string, string>; keywords: Set<string> } | undefined;
@@ -105,7 +108,11 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
     });
     const listsKeywords = (line: string) =>
       line.split(",").every((part) => has.has(stemsOf(part.replace(/[+\d]/g, ""))));
-    const rules = withoutHeadings.split("\n").filter((line) => !listsKeywords(line));
+    // A card that says its own name, such as Questing Beast, does not mention Beasts by it.
+    const rules = withoutHeadings
+      .split("\n")
+      .filter((line) => !listsKeywords(line))
+      .map((line) => line.replaceAll(card.name, ""));
 
     const terms: IndexedTerm[] = [
       ...abilities
@@ -131,8 +138,12 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
       answers: card.hits.map(stemsOf),
       name: stemsOf(card.name),
       text: stemsOf(rules.join("\n")),
+      sentences: rules.flatMap((line) => line.split(/(?<=[.!])\s+/)).map(stemsOf),
     };
   }
+
+  /** Whether cards can have the idea, such as a minion type, so an effect can single them out. */
+  const isOwned = memoise((key: string) => getIndex().cards.some((card) => card.has.has(key)));
 
   /** Whether the rules use the word. A card that only says its own name is not interacting with anything. */
   const isPrinted = (indexed: IndexedCard, key: string) =>
@@ -162,7 +173,7 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
     }
     if (!idea.cards.size) return null;
     for (const card of idea.sideEffects.keys()) {
-      idea.waysByCard.set(card, [{ label: "Side effect on " + name, level: SIDE_EFFECT }]);
+      idea.waysByCard.set(card, [{ label: "Side effect on " + name, level: cardTouch.sideEffect }]);
     }
     return idea;
   }
@@ -185,7 +196,7 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
         for (const mechanic of naming.length ? naming : does) {
           const label =
             mechanic === "restricts itself" ? "Limits its own " + name : capitalise(mechanic);
-          levels.set(label, ACTS);
+          levels.set(label, cardTouch.acts);
         }
       } else if (
         !printed ||
@@ -195,24 +206,28 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
       ) {
         hasSideEffect ||= op === "Write";
       } else if (term && (op === "Write" || op === "Transfer")) {
-        levels.set(termLabel(term), ACTS);
+        levels.set(termLabel(term), cardTouch.acts);
       } else if (op === "Read" || op === "Listen") {
-        levels.set("Depends on " + name, DEPENDS);
+        levels.set("Depends on " + name, cardTouch.depends);
       }
     }
 
     // Removal is recorded by kind of card, such as artifacts or Undead.
     if (!isKeyword && answers.includes(key)) {
       const removes = card.removes.some((kind) => stemsOf(kind) === key);
-      levels.set((removes ? "Removes " : "Stops ") + name, ACTS);
+      levels.set((removes ? "Removes " : "Stops ") + name, cardTouch.acts);
     }
     // Granting a keyword is one engine effect for all of them, so the text says which.
     const givesKeywords = terms.some((term) =>
       term.does.some((mechanic) => /^gives (keywords|movement)$/.test(mechanic)),
     );
-    if (printed && !levels.size && isKeyword && givesKeywords) levels.set("Gives " + name, ACTS);
-    if (printed && !levels.size) levels.set("Mentions " + name, MENTIONS);
-    if (has.has(key)) levels.set(has.get(key)!, HAS);
+    if (printed && !levels.size && isKeyword && givesKeywords)
+      levels.set("Gives " + name, cardTouch.acts);
+    if (printed && !levels.size) {
+      const isHostile = isOwned(key) && indexed.sentences.some((text) => isAgainst(text, key));
+      levels.set((isHostile ? "Works against " : "Mentions ") + name, cardTouch.mentions);
+    }
+    if (has.has(key)) levels.set(has.get(key)!, cardTouch.has);
 
     const ways = [...levels]
       .map(([label, level]) => ({ label, level }))
@@ -288,7 +303,19 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
       .sort((a, b) => b[1] - a[1]);
   }
 
-  return { find, countIn };
+  /** The ideas that one card touches, and how. */
+  const ideasOf = memoise((name: string): IdeaOfCard[] => {
+    suggestions ??= listSuggestions();
+    const indexed = getIndex().cards.find(({ card }) => card.name === name)!;
+    return suggestions
+      .filter(({ cards }) => cards.has(name))
+      .map((idea) => ({
+        name: idea.name,
+        ways: waysOf(indexed, stemsOf(idea.name), idea.name).ways,
+      }));
+  });
+
+  return { find, countIn, ideasOf };
 }
 
 /** Transfers name two places. Every other term is about its first argument. */
@@ -306,10 +333,36 @@ function stem(word: string): string {
   return (cut.length > 2 ? cut : singular).replace(/([bdgklmnprt])\1$/, "$1");
 }
 
+const stemsIn = (text: string) => wordsIn(text).map(stem).join(" ");
+const anyOf = (phrases: string[]) => `\\b(${phrases.map(stemsIn).join("|")})\\b`;
+const friendly = anyOf(["allied", "ally", "your"]);
+const harmful = anyOf([
+  "destroy",
+  "kill",
+  "banish",
+  "burrow",
+  "lose",
+  "return each",
+  "no damage from",
+]);
+const keepsOut = anyOf(["can't enter", "can't traverse"]);
+
+/** Whether a sentence names an idea to harm it or keep it out, such as "Destroy all Undead". */
+function isAgainst(sentence: string, words: string): boolean {
+  if (new RegExp(`${friendly}( \\S+)? ${words}\\b`).test(sentence)) return false;
+  const patterns = [
+    // The idea is what the verb acts on if it follows within a few words.
+    `${harmful}( (?!without)\\S+){0,5}? ${words}\\b`,
+    `\\bnon ${words}\\b`,
+    `\\b${words}\\b.*${keepsOut}`,
+  ];
+  return new RegExp(patterns.join("|")).test(sentence);
+}
+
 const hasWords = (text: string, words: string) => ` ${text} `.includes(` ${words} `);
 
-function memoise(compute: (text: string) => string) {
-  const known = new Map<string, string>();
+function memoise<Result>(compute: (text: string) => Result) {
+  const known = new Map<string, Result>();
   return (text: string) => {
     if (!known.has(text)) known.set(text, compute(text));
     return known.get(text)!;

@@ -7,7 +7,7 @@ import { meta, rowOf } from "./catalogue";
 import { openCard } from "./card-dialog";
 import { button, create, plural } from "./dom";
 import { fieldHelp, fieldName, plainName, valueName } from "./field-names";
-import { createStepper } from "./shortlist";
+import { createFitNote, createStepper } from "./picks";
 import { narrowBy, showsAbilities, state, valuesOf } from "./state";
 
 /** Shows a row the way the current view does. */
@@ -30,7 +30,7 @@ export function createCardRow(row: Row): HTMLElement {
   rules.append(...(card.text || "—").split(/\n+/).map((line) => create("p", line)));
   const reason = state.ranking?.cards.get(card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
-  rules.append(createEvidence(row));
+  rules.append(createFitNote(card), createEvidence(row));
 
   const layout = create("div", null, "card");
   layout.append(thumbnail, createTitle(row), rules, createNumbers(row));
@@ -106,6 +106,7 @@ function createTile(card: Card) {
   tile.append(open, line);
   const reason = state.ranking?.cards.get(card.name)?.reason;
   if (reason) tile.append(create("small", reason));
+  tile.append(createFitNote(card));
   return tile;
 }
 

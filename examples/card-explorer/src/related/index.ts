@@ -3,6 +3,7 @@ import type { RelatedData, Row } from "../data/types";
 import { createCounters } from "./counters";
 import { createIdeas } from "./ideas";
 import { createSameJob } from "./same-job";
+import { createSynergies } from "./synergies";
 import type { RelatedCard, RelatedCards } from "./types";
 
 /** The optional data behind each field. The other fields need only the engine. */
@@ -66,7 +67,7 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
     return partners;
   }
 
-  function partnersOfShortlist(picks: string[]): Map<string, RelatedCard> {
+  function partnersOfDeck(picks: string[]): Map<string, RelatedCard> {
     const scores = new Map<string, { score: number; name: string }[]>();
     for (const name of picks) {
       const id = idByName.get(fold(name));
@@ -133,9 +134,9 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
         );
       }
       if (value === "picked" && (field === "with" || field === "counters")) {
-        if (!picks) throw Error(`${field}:picked needs the shortlist in the browser`);
+        if (!picks) throw Error(`${field}:picked needs the deck in the browser`);
         return {
-          cards: field === "with" ? partnersOfShortlist(picks) : counters.againstAll(picks),
+          cards: field === "with" ? partnersOfDeck(picks) : counters.againstAll(picks),
         };
       }
       const { name, way } = field === "counters" ? counters.readQuestion(value) : { name: value };
@@ -156,6 +157,8 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
 
     /** Words worth suggesting for `interacts:`, with the number of these rows that each finds. */
     ideasIn: ideas.countIn,
+    /** Which cards of a deck work together. */
+    synergies: createSynergies(data.names, ideas.ideasOf),
     /** Why a short list of answers can be the whole list. */
     limitOnAnswers: counters.limitOnAnswers,
     counterWays: counters.ways,

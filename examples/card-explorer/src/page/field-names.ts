@@ -39,6 +39,7 @@ const names: Record<string, string> = {
   keyword: "Printed keyword",
   set: "Printing set",
   owned: "Owned copies",
+  picked: "Copies in the deck",
   hook: "Ability timing",
   scope: "Where it applies",
   role: "Engine role",

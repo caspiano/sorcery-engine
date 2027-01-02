@@ -9,7 +9,7 @@ let suggest: ReturnType<typeof createSuggester>;
 let completion: Completion = { start: 0, end: 0, items: [] };
 let active = -1;
 
-/** Forgets the counts, which depend on the shortlist. */
+/** Forgets the counts, which depend on the deck. */
 export function resetSuggestions() {
   suggest = createSuggester({
     ...searchOptions,

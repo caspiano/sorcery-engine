@@ -128,7 +128,7 @@ article:hover {
   color: var(--accent);
   font-size: 12px;
 }
-/* Cost, copies owned, power and the shortlist buttons */
+/* Cost, copies owned, power and the deck buttons */
 .numbers {
   display: grid;
   grid-template-columns: 62px 80px;
@@ -213,6 +213,10 @@ article:hover {
   #rows.gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Where the list is narrow, the rules go below the name. */
+@container results (max-width: 680px) {
   .card {
     grid-template-columns: 64px minmax(0, 1fr) auto;
     gap: 4px 10px;

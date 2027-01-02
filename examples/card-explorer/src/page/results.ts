@@ -7,6 +7,7 @@ import { createDetails, createResult } from "./card-view";
 import { findCard, foldedNames } from "./catalogue";
 import { button, byId, countButton, create, plural } from "./dom";
 import { valueName } from "./field-names";
+import { fitScore } from "./picks";
 import { setSelect } from "./select-menu";
 import {
   narrowBy,
@@ -44,6 +45,9 @@ export function sortRows(rows: Row[]) {
       return;
     case "together":
       rows.sort(highestFirst((row) => related(row)?.players ?? 0));
+      return;
+    case "fit":
+      rows.sort(highestFirst((row) => fitScore(row.card.name)));
       return;
     case "cost":
       rows.sort((a, b) => (a.card.cost ?? Infinity) - (b.card.cost ?? Infinity) || 0);

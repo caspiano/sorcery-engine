@@ -15,6 +15,18 @@ The tests read the data out of that page. Set `EXPLORER_PAGE` to test another on
 
 Card images load from the publisher's image server and are not part of this repository. `art.json` holds only their file names. `--images 'art/{}.webp'` uses your own copies. Without images the page shows card names.
 
+## Decks
+
+The panel beside the results holds a deck. Add cards with + or paste a list. It shows:
+
+- **Cards**, with the mana curve, the threshold each element needs and the sites that provide it
+- **Abilities**: how many cards draw, kill, give Ward and so on, and when
+- **Synergies**: ideas such as Ward that some cards use and others bring, and ideas that no card in the deck brings yet
+
+**Cards that fit** ranks every other card by what it shares with the deck. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards refer to each other, not how strong the deck is.
+
+The deck stays in the browser.
+
 ## How it works
 
 `build.ts` joins `cards/catalogue.json` with `codegen --analysis` and `codegen --inventory`, then bundles `src/` and the data into the page. Nobody tags cards by hand, so a new card needs no work here.
@@ -23,7 +35,7 @@ Card images load from the publisher's image server and are not part of this repo
 | ---------------- | ------------------------------------------------------------------------------------------------ |
 | `src/data`       | The card data and its types. `mechanics.ts` turns engine operations into words like `does:draws` |
 | `src/search`     | The query language: parsing, matching, suggestions and deck lists                                |
-| `src/related`    | Counters, cards with the same job, and everything that touches an idea                           |
+| `src/related`    | Counters, cards with the same job, everything that touches an idea, and synergies in a deck      |
 | `src/page`       | The parts of the page, one file each                                                             |
 | `src/styles`     | The style sheets                                                                                 |
 | `src/wording.ts` | Describes an ability in plain words                                                              |

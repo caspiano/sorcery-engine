@@ -5,40 +5,24 @@
   font-display: swap;
 }
 
+/* The colors of sorcerytcg.com */
 :root {
-  color-scheme: light;
-  --paper: #f7f3e8;
-  --surface: #fcf9f0;
-  --well: #ede4cd;
-  --hover: #e7ddc6;
-  --ink: #1c1c1c;
-  --muted: #524e4d;
-  --line: #d8ccb0;
-  --hair: color-mix(in srgb, var(--line) 60%, var(--paper));
-  --edge: color-mix(in srgb, var(--ink) 50%, var(--surface));
-  --accent: #b93d18;
-  --focus: #ea5532;
-  --bad: #c2261f;
-  --link: #1f5e7a;
-  --bar: #438096;
-  --shadow: 0 6px 18px #1c1c1c26;
-  --serif: Georgia, "Times New Roman", serif;
+  color-scheme: dark;
+  --paper: #121212;
+  --surface: #191919;
+  --well: #242424;
+  --hover: #2e2e2e;
+  --ink: #e1e1e1;
+  --muted: #a3a3a3;
+  --line: #363636;
+  --hair: #272727;
+  --edge: #5f5f5f;
+  --accent: #e7ca95;
+  --focus: #ff7b00;
+  --bad: #ff5b66;
+  /* Its blue, and a lighter one that is easier to read as text. */
+  --bar: #206deb;
+  --link: #7fb0ff;
+  --shadow: 0 6px 18px #000c;
   --body: "Necto Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #1c1c1c;
-    --surface: #222120;
-    --well: #262626;
-    --hover: #302b27;
-    --ink: #f7f3e8;
-    --muted: #a8a092;
-    --line: #51493e;
-    --accent: #f5724e;
-    --focus: #f5724e;
-    --bad: #ff8a8a;
-    --link: #7dd3fc;
-  }
 }

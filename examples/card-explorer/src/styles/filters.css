@@ -1,11 +1,8 @@
-#filters > summary {
-  display: none;
-}
 .stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: calc(100vh - 166px);
+  max-height: inherit;
 }
 .stack > * {
   flex: none;
@@ -84,7 +81,7 @@
   font-weight: 400;
 }
 
-/* Mana curves, in the sidebar and the shortlist */
+/* Mana curves, in the sidebar and the deck */
 .curve {
   display: flex;
   flex-wrap: wrap;
@@ -148,19 +145,8 @@
 }
 
 @media (max-width: 1000px) {
-  #filters > summary {
-    display: list-item;
-    padding: 7px 10px;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    color: var(--ink);
-  }
   .stack {
     max-height: none;
-    margin-top: 10px;
-  }
-  .stack > #facets {
-    max-height: 232px;
   }
 }
 @media (max-width: 760px) {
