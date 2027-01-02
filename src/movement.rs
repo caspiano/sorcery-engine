@@ -2434,6 +2434,31 @@ mod route_choice {
         assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
     }
 
+    /// A walking unit can switch a Maze Minotaur off and on again. Stone-gaze Gorgons disable him from 12 and 17 but not from 11,
+    /// and a Hillock Basilisk does so only from behind him and from his own square.
+    #[test]
+    fn a_walk_is_planned_with_a_maze_minotaur_as_he_is_at_each_step() {
+        let id = |name| card_by_name(name).unwrap();
+        for (name, place, dest, by, astray) in [
+            ("Stone-gaze Gorgons", (1, 7), 16, 17, 11), ("Hillock Basilisk", (1, 12), 3, 7, 13),
+        ] {
+            let (game, unit) = scene(&plain_realm(), (id(name), false), id("Maze Minotaur"), place, None).unwrap();
+            let on = |sq| Loc { sq, region: Region::Surface };
+            let (mut ways, mut routes) = (Vec::new(), vec![MovePath::default()]);
+            while let Some(route) = routes.pop() {
+                for path in game.route_extensions(unit, route) {
+                    if path.steps().last() == Some(on(dest)) { ways.push(path.steps().next().unwrap().sq); }
+                    routes.push(path);
+                }
+            }
+            assert!(ways.contains(&by) && !ways.contains(&astray), "{name}: {ways:?}");
+            let mut state = game.clone();
+            let player = state.pending_decisions().next().unwrap().player();
+            state.apply(player, Action::MoveUnit { unit_id: unit, dest: on(dest) }).unwrap();
+            assert_eq!(at(&state.live_unit(unit).unwrap()), on(dest), "{name}");
+        }
+    }
+
     /// Cards that switch others on or off, or change where a unit can go. A third card matters most if it does that.
     const SWITCHES: &[&str] = &[
         "Blightstone", "Sisters of Silence", "Silence", "Smokestacks of Gnaak", "Man-made Ice Age", "Fields of Phyxis", "Tabula Rasa",

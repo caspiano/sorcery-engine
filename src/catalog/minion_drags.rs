@@ -1437,13 +1437,25 @@ pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, terrain: Terr
     if unit.is_avatar {
         return;
     }
+    let confines = |card: CardId| matches!(card.encounter_rule(), Some(Rule::ConfineNearbyEnemies));
+    // On its way, the unit can turn a Minotaur on or off: Stone-gaze Gorgons disable one only from an adjacent location.
+    let on_its_way = state.unit_index(unit.id)
+        .filter(|&slot| (state.units[slot].sq, state.units[slot].region) != (unit.sq, unit.region))
+        .filter(|_| state.units.iter().any(|other| {
+            other.controller != unit.controller && crate::abilities_layer::has_rule(state, other, confines)
+        }))
+        .map(|slot| {
+            let mut there = state.clone();
+            crate::resting::mark(&mut there, unit.id);
+            there.relocate_unit(slot, unit.sq, unit.region, true);
+            there
+        });
+    let state = on_its_way.as_ref().unwrap_or(state);
     let wrap = state.edges_connected();
     for minotaur in state.units.iter().filter(|other| {
         other.controller != unit.controller
             && other.is_alive()
-            && crate::abilities_layer::has_active_rule(state, other, |card| {
-                matches!(card.encounter_rule(), Some(Rule::ConfineNearbyEnemies))
-            })
+            && crate::abilities_layer::has_active_rule(state, other, confines)
             && geometry::in_proximity(state, other, unit, true)
     }) {
         // Only portions that start inside the maze are confined. Check each
