@@ -43,6 +43,7 @@ rules! {
     storage_order_changes_nothing,
     swapping_the_players_mirrors_the_game,
     a_player_never_has_too_many_choices,
+    nothing_is_unfinished_when_the_turn_may_end,
     every_way_of_striking_does_the_same,
     every_way_of_taking_control_does_the_same,
 }

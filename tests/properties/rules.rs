@@ -41,6 +41,15 @@ pub fn somebody_can_always_act(game: &Scenario) -> Verdict {
     })
 }
 
+/// "Once the new event has been resolved, the story continues." (Codex, New Events Interrupt The Storyline) So whatever
+/// was interrupted has finished by the time that the active player may end the turn.
+pub fn nothing_is_unfinished_when_the_turn_may_end(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        let may_end = offers(state, state.action_player()).contains(&Action::EndTurn);
+        if may_end && state.has_unfinished_work() { Err("the turn may end with something unfinished".into()) } else { Ok(()) }
+    })
+}
+
 /// A client lists these after every action.
 pub fn a_player_never_has_too_many_choices(game: &Scenario) -> Verdict {
     game.play(|state| {
