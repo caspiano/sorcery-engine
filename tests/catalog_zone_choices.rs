@@ -1096,6 +1096,29 @@ fn a_minion_that_becomes_jormungand_also_stays_where_it_is() {
     }
 }
 
+// Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
+#[test]
+fn a_giant_that_becomes_small_drops_what_it_held_elsewhere() {
+    let mut state = realm("Shapeshift");
+    let giant = spawn(&mut state, "Mountain Giant", 0, 12);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 18, Region::Surface, Some(giant));
+    set_spellbook(&mut state, 0, &["Mesmer Demon", "Sawbones", "Browse", "Zap!", "Blink", "Zap!"]);
+    cast(&mut state);
+    choose(&mut state, 0, pull(giant));
+    choose(&mut state, 0, name("Sawbones"));
+    let places = offered(&state, 0);
+    let mut ends: Vec<(u8, bool)> = places.into_iter().map(|place| {
+        let mut state = state.clone();
+        choose(&mut state, 0, place);
+        let unit = state.units[state.unit_index(giant).unwrap()];
+        let whip = state.artifacts[0];
+        assert_eq!((unit.card, whip.sq), (card("Sawbones"), 18));
+        (unit.sq, whip.carried_by == Some(giant))
+    }).collect();
+    ends.sort_unstable();
+    assert_eq!(ends, [(12, false), (13, false), (17, false), (18, true)]);
+}
+
 // "It occupies all locations it has ever occupied." The Giant becomes the Megamoeba, so it was there already.
 #[test]
 fn a_giant_that_becomes_megamoeba_keeps_its_locations() {
