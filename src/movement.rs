@@ -1882,8 +1882,8 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
     if crate::catalog::sites_auras::kills_below(state, below) {
         return true;
     }
-    // A site that is water only while it is empty dries up around whoever enters it.
-    if state.sites.iter().flatten().any(|site| reach[Region::Underwater as usize] & bit(site.sq) != 0
+    // A site that is water only while it is empty dries up around whoever enters it. The unit may come back to it from below.
+    if reach[Region::Underwater as usize] != 0 && state.sites.iter().flatten().any(|site| passed & bit(site.sq) != 0
         && site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::ManaOnlyWhenEmpty)) {
         return true;
     }
@@ -1999,7 +1999,7 @@ fn leaves_traces<R: ScriptRegistry>(
     };
     let before = (traces(&here), doomed(&here));
     let mut pace = None;
-    let asleep = here.site_silence_mask() & (squares | geometry::occupied_squares(mover));
+    let silence = here.site_silence_mask();
     places.iter().any(|&to| {
         if riders().any(|rider| held_back(rider, to)) { return true; }
         let mut trip = here.clone();
@@ -2029,19 +2029,13 @@ fn leaves_traces<R: ScriptRegistry>(
                         || SiteVisit { from: Some(at(mover)), ..SiteVisit::entry(unit.id, here, true) }
                             .reaction(&trip, *site, unit, registry) == PrintedSiteMovement::Immediate)
             }));
-        // The unit may take along what silences a site. That site then acts on whoever passes it again.
-        let woken = asleep & !trip.site_silence_mask();
-        let wakes = trip.sites.iter().flatten().filter(|site| woken & bit(site.sq) != 0).any(|site| {
-            let here = Loc { sq: site.sq, region: Region::Surface };
-            trip.units.iter().filter(|unit| unit.id == mover.id || rides(&trip, unit, mover.id)).any(|unit| {
-                SiteVisit { from: Some(Loc { sq: u8::MAX, ..here }), ..SiteVisit::entry(unit.id, here, true) }
-                    .reaction(&trip, *site, unit, registry) != PrintedSiteMovement::None
-            })
-        });
+        // The unit may take along what silences sites. They act, or stop acting, as it comes and goes.
+        let wakes = silence != trip.site_silence_mask();
         // It may lose the ability that lets it go on in one place, and not in another.
         let there = trip.live_unit(mover.id).map(|unit| (unit.silenced, unit.is_disabled(), trip.movement_range(&unit)));
         let slowed = *pace.get_or_insert(there) != there;
-        let dies = doomed(&trip) != before.1 || crate::catalog::sites_auras::without_faeries(&trip).next().is_some();
+        let dies = doomed(&trip) != before.1 || crate::catalog::sites_auras::without_faeries(&trip).next().is_some()
+            || crate::sites::play::loses_an_edge(&trip);
         let taken = !trip.units.iter().map(|unit| (unit.id, unit.controller)).eq(here.units.iter().map(|unit| (unit.id, unit.controller)));
         go(&mut trip, at(mover));
         refused || slowed || met || wakes || dies || taken || traces(&trip) != before.0
@@ -2280,6 +2274,85 @@ mod route_choice {
                 broken.push(format!("game {seed}, turn {}: {names:?} get to {dest:?} another way by {steps:?}: {}", game.turn, differs(&game, id, dest, path)));
             }
         });
+        println!("{scenes} scenes");
+        assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
+    }
+
+    /// Two cards are enough for most reasons to offer a route. So try each unit, and each artifact that a unit carries,
+    /// with each site and aura, beside the unit and where it starts.
+    ///
+    /// There are too many pairs for each run. This takes one in `EVERY`, from `FROM`. `EVERY=1` tries them all.
+    #[test]
+    fn a_move_offered_without_routes_ends_the_same_for_each_pair_of_cards() {
+        use crate::cards::{CardType, card_by_name};
+        use crate::ecs::lifecycle::{NewEntity, SpawnPlan};
+        use crate::state::{Artifact, Aura, GameFormat, Site};
+        let number = |name: &str, or: usize| std::env::var(name).map_or(or, |number| number.parse().unwrap());
+        let ids = |kinds: &[CardType]| -> Vec<_> {
+            crate::generated_cards::CARDS.iter().filter(|card| kinds.contains(&card.card_type)).map(|card| card_by_name(card.name).unwrap()).collect()
+        };
+        let (travellers, places) = (ids(&[CardType::Minion, CardType::Artifact]), ids(&[CardType::Site, CardType::Aura]));
+        let id = |name| card_by_name(name).unwrap();
+        // Land, a body of water and a void. The unit is on square 12, among an ally and an enemy.
+        let plain = {
+            let deck = || crate::engine::DeckSpec { avatar: id("Sorcerer"), atlas: vec![], spellbook: vec![], collection: vec![] };
+            let mut game = crate::engine::create_game_in_format([deck(), deck()], 7, 0, GameFormat::Constructed);
+            (game.phase, game.turn) = (Phase::Main, 5);
+            for sq in 0..20 {
+                let name = if [6, 11, 16].contains(&sq) { "Stream" } else { "Valley" };
+                if sq != 13 { game.sites[usize::from(sq)] = Some(Site::played(id(name), sq / 10, sq)); }
+            }
+            for (name, owner, sq) in [("Foot Soldier", 0, 6), ("Foot Soldier", 1, 8)] {
+                crate::effects::summon_token_at(&mut game, name, owner, sq, Region::Surface).unwrap();
+            }
+            game
+        };
+        let scene = |traveller: crate::cards::CardId, place: crate::cards::CardId, owner: u8, sq: u8| -> Option<(GameState, u16)> {
+            let mut game = plain.clone();
+            let start = Loc { sq: 12, region: Region::Surface };
+            if place.def().card_type == CardType::Site {
+                game.sites[usize::from(sq)] = Some(Site::played(place, owner, sq));
+            } else {
+                if place.wall_rule().is_some() { return None; }
+                let aura = Aura {
+                    id: 0, card: place, owner, controller: owner, sq_mask: crate::effects::aura_mask_2x2(if sq == 12 { 11 } else { 2 }, false),
+                    entered_turn: 1, entered_at: game.effect_timestamp(), border: None, mesmerism: None, animation: None, copied_from: None,
+                };
+                SpawnPlan::prepare(&game, NewEntity::Aura(aura)).ok()?.commit(&mut game);
+            }
+            let unit = game.next_id;
+            let carries = traveller.def().card_type == CardType::Artifact;
+            let card = if carries { id("Foot Soldier") } else { traveller };
+            let entry = crate::summon::entry_unit(&game, card, 0, 0, start);
+            SpawnPlan::prepare(&game, NewEntity::Unit(entry)).ok()?.commit(&mut game);
+            if carries {
+                let item = Artifact {
+                    id: 0, card: traveller, owner: 0, controller: 0, sq: 12, region: Region::Surface, tapped: false, facing: 0, carried_by: Some(unit),
+                };
+                SpawnPlan::prepare(&game, NewEntity::Artifact(item)).ok()?.commit(&mut game);
+            }
+            let slot = game.unit_index(unit)?;
+            (game.units[slot].entered_turn, game.units[slot].temp_movement) = (1, 2);
+            game.refresh_ongoing_effects();
+            crate::engine::check_state_based_with::<false, _>(&mut game, &*crate::RULES, &mut Vec::new());
+            (game.phase != Phase::Over && !game.has_pending_response()).then_some((game, unit))
+        };
+        let (mut scenes, mut broken) = (0, Vec::new());
+        for pair in (number("FROM", 0)..travellers.len() * places.len()).step_by(number("EVERY", 4999)) {
+            let (traveller, place) = (travellers[pair / places.len()], places[pair % places.len()]);
+            for (owner, sq) in [(1, 7), (1, 12), (0, 7)] {
+                let Some((game, unit)) = scene(traveller, place, owner, sq) else { continue };
+                let offered = game.pending_decisions().next().unwrap().actions().to_vec();
+                if !offered.iter().any(|action| matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == unit)) { continue; }
+                scenes += 1;
+                if let Some((dest, path)) = another(&game, unit, &offered) {
+                    let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region)).collect();
+                    broken.push(format!("pair {pair}: {} with {} of player {owner} on {sq}, by {steps:?}: {}",
+                        traveller.def().name, place.def().name, differs(&game, unit, dest, path)));
+                    break;
+                }
+            }
+        }
         println!("{scenes} scenes");
         assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
     }

@@ -359,8 +359,8 @@ pub(crate) fn preserves_void(state: &GameState, card: CardId, sq: u8) -> bool {
     edge_safe_squares(state, card, bit(sq)) != 0
 }
 
-/// A silenced Edge can be surrounded legally. It destroys itself when its ability returns.
-pub(crate) fn settle_stranded_edges<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
+/// Edges of the World without a void beside them. Something can still protect them from destruction.
+fn stranded_edges(state: &GameState) -> u32 {
     let mut stranded = 0;
     let mut terrain = None;
     for site in state.sites.iter().flatten().filter(|site| requires_void(state, site)) {
@@ -369,7 +369,20 @@ pub(crate) fn settle_stranded_edges<const TRACE: bool>(state: &mut GameState, tr
             stranded |= bit(site.sq);
         }
     }
-    for sq in crate::ecs::geometry::squares(stranded) {
+    stranded
+}
+
+/// Whether an Edge of the World is about to destroy itself.
+pub(crate) fn loses_an_edge(state: &GameState) -> bool {
+    crate::ecs::geometry::squares(stranded_edges(state)).any(|sq| {
+        let site = state.sites[usize::from(sq)].expect("stranded site");
+        !crate::catalog::minion_combat::protects_from_destruction(state, sq, site.controller)
+    })
+}
+
+/// A silenced Edge can be surrounded legally. It destroys itself when its ability returns.
+pub(crate) fn settle_stranded_edges<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
+    for sq in crate::ecs::geometry::squares(stranded_edges(state)) {
         let site = state.sites[usize::from(sq)].expect("stranded site");
         crate::effects::destroy_site::<TRACE>(state, sq, site.controller, trace);
     }

@@ -493,14 +493,42 @@ fn an_outback_strider_finishes_every_route_that_it_is_offered() {
     }
 }
 
-// Blightstone: "This site is disabled." The Briar Patch wakes up once its visitor takes the stone away.
+// Blightstone: "This site is disabled." A site wakes up once its visitor takes the stone away, and falls asleep when the
+// stone comes.
 #[test]
-fn a_unit_that_takes_away_what_silences_a_site_chooses_whether_it_passes_there_again() {
-    for (site, matters) in [("Valley", false), ("Briar Patch", true)] {
+fn a_unit_that_takes_along_what_silences_a_site_chooses_its_route() {
+    for (site, sq) in [("Briar Patch", 6), ("Dread Thicket", 6), ("Infusion Factory", 6), ("Kingdom of Agartha", 7)] {
+        for (item, matters) in [("Bull Whip", site == "Infusion Factory"), ("Blightstone", true)] {
+            let mut state = realm();
+            let unit = put(&mut state, "Zephyranne Airship", 0, 6, Region::Surface);
+            sorcery_engine::effects::conjure_artifact_for(&mut state, item, 0, 6, Region::Surface, Some(unit));
+            if matters { put_site(&mut state, site, sq); }
+            assert_eq!(chooses_route(&state, unit, 7), matters, "{item}, {site}");
+        }
+    }
+}
+
+// Order of the Sacred Oak: "Your opponent can't destroy nearby sites." An Edge of the World with no void beside it stays
+// only while the Order is near.
+#[test]
+fn a_unit_that_protects_a_stranded_site_chooses_whether_it_leaves_it() {
+    for (name, matters) in [("Foot Soldier", false), ("Order of the Sacred Oak", true)] {
+        let mut state = realm();
+        let unit = put(&mut state, name, 0, 7, Region::Surface);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Seven-League Boots", 0, 7, Region::Surface, Some(unit));
+        if matters { put_site(&mut state, "Edge of the World", 2); }
+        assert_eq!(chooses_route(&state, unit, 8), matters, "{name}");
+    }
+}
+
+#[test]
+fn a_burrower_in_pristine_paradise_chooses_how_it_goes_below() {
+    for (site, matters) in [("Valley", false), ("Pristine Paradise", true)] {
         let mut state = realm();
         put_site(&mut state, site, 6);
-        let unit = put(&mut state, "Zephyranne Airship", 0, 6, Region::Surface);
-        sorcery_engine::effects::conjure_artifact_for(&mut state, "Blightstone", 0, 6, Region::Surface, Some(unit));
-        assert_eq!(chooses_route(&state, unit, 7), matters, "{site}");
+        put_site(&mut state, "Pond", 5);
+        let unit = put(&mut state, "Putrid Presence", 0, 6, Region::Surface);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Seven-League Boots", 0, 6, Region::Surface, Some(unit));
+        assert_eq!(chooses_route_to(&state, unit, Loc { sq: 6, region: Region::Underground }), matters, "{site}");
     }
 }
