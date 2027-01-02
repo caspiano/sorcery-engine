@@ -1660,8 +1660,6 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             };
             run.taken += 1;
             run.sites = SitePlay::adjacent_to(state, player, Anchor::Site(run.ctx.sq)).hand_plays(state, |_| true).into_iter()
-                // The row that the Road is in stays together.
-                .filter(|(_, spot)| spot.direction.is_none())
                 .map(|(hand_idx, spot)| match spot.action(Some(hand_idx)) {
                     Action::AvatarPlaySite { hand_idx, sq } => Action::ChooseGenesisTarget {
                         id: Some(hand_idx as u16), at: Some(Loc { sq, region: crate::grid::Region::Surface }),

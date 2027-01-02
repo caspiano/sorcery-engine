@@ -186,7 +186,7 @@ fn full_row(state: &mut GameState) {
 
 #[test]
 fn every_effect_can_pull_a_row_apart() {
-    for by in [By::Avatar, By::Measurer, By::Spell, By::Pathfinder, By::Settlers] {
+    for by in [By::Avatar, By::Measurer, By::Spell, By::Pathfinder, By::Settlers, By::Road] {
         let board = |state: &mut GameState| {
             full_row(state);
             if by == By::Spell { void(state, &[4]); }
@@ -197,8 +197,25 @@ fn every_effect_can_pull_a_row_apart() {
 }
 
 #[test]
+fn a_row_that_moves_takes_imperial_road_to_its_new_square() {
+    let mut state = realm("Sorcerer");
+    void(&mut state, &[6, 9]);
+    state.players[0].hand = vec![card("Imperial Road"), card("Stream")];
+    state.players[1].hand = vec![card("Rift Valley")];
+    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    let pulls = offers(&state, 1).into_iter().filter(|action| matches!(action, Action::PullApart { .. })).collect::<Vec<_>>();
+    let moves_the_road = *pulls.iter().find(|action| matches!(action, Action::PullApart { sq: 6, .. })).expect("a gap on square 6");
+    act(&mut state, 1, moves_the_road);
+    assert_eq!(state.sites[6].unwrap().card, card("Rift Valley"));
+    assert_eq!(state.sites[7].unwrap().card, card("Imperial Road"));
+    // Nothing next to square 7 is open, so the player has no offer there and the turn goes on.
+    assert!(!state.has_pending_response());
+    assert!(state.players[0].hand.contains(&card("Stream")));
+}
+
+#[test]
 fn imperial_road_shows_the_opponent_their_own_ways_to_play() {
-    for (name, wanted) in [("Mirror Realm", "a copy")] {
+    for (name, wanted) in [("Mirror Realm", "a copy"), ("Rift Valley", "a gap")] {
         let mut state = realm("Sorcerer");
         void(&mut state, &[1, 6, 9]);
         state.players[0].hand = vec![card("Imperial Road")];
