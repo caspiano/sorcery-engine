@@ -212,17 +212,6 @@ pub(super) fn passive(t: &mut Vec<Term>, key: &str, spec: MinionPassiveSpec) -> 
                 .until(Lifetime::Continuous)
                 .layer(Layer::Restriction),
         ),
-        CastAnySiteWithoutEnemies => t.extend([
-            read(Location, R::Site, Present),
-            read(Enemy, R::Location, Absent).at(Scope::AtDestination),
-            write(Source, R::Location, Grant).when("alternative cast destination"),
-        ]),
-        CastAlliedSiteWithEnemy => t.extend([
-            read(Location, R::Site, Present).when("allied"),
-            read(Enemy, R::Location, Present).at(Scope::AtDestination),
-            write(Source, R::Location, Prevent)
-                .when("cast destination without allied site occupied by enemy"),
-        ]),
         FloodOccupiedSite => t.extend([
             read(Source, R::Location, Observe),
             write(Location, R::Water, Set)
@@ -271,10 +260,6 @@ pub(super) fn passive(t: &mut Vec<Term>, key: &str, spec: MinionPassiveSpec) -> 
                     .layer(Layer::Restriction)
             }))
         }
-        SummonToAnySite => t.extend([
-            read(Location, R::Site, Present),
-            write(Source, R::Location, Grant).when("summon placement on any site"),
-        ]),
         AirborneWhileWarded => t.extend([
             read(Source, R::Ward, Present),
             write(Source, R::Keyword, Grant)

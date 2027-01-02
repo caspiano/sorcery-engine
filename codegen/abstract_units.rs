@@ -302,10 +302,8 @@ fn condition(t: &mut Vec<Term>, spec: MinionConditionSpec) -> bool {
                     .when("casting player recorded an allied Mortal death this turn"),
             ]);
         }
-        CastEliteOrUniqueDiesIfLeaves => {
+        DiesIfItLeavesItsSummoningSite => {
             t.extend([
-                read(Location, R::Site, Present).when("Elite or Unique non-Rubble site"),
-                write(Source, R::Location, Grant).when("alternative cast destination"),
                 listen(Source, E::Summoned).when("record first summoning square"),
                 write(Source, R::Activation, Set)
                     .until(Lifetime::Permanent)

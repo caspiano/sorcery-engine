@@ -179,6 +179,53 @@ pub(crate) fn granted_burrowing(
     }
 }
 
+/// The places that a printed casting rule names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    AnySite, WaterSite, EliteOrUniqueSite, SiteWithoutEnemies, AlliedSiteWithEnemy, UnderAnySite,
+    Corner, OuterColumn, Void, WithoutNearbyAllies,
+}
+
+/// A printed rule about where a minion can be cast. "May" adds its places to the usual ones. "Must" is a further
+/// restriction (Codex, Must Be Cast). "Can and must" does both. At which level the minion can be there is a separate
+/// question, which its abilities answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CastPlace {
+    pub place: Place,
+    pub may: bool,
+    pub must: bool,
+}
+
+impl Place {
+    /// The squares where a minion in this region is at such a place. In the void alone, it is at no site.
+    fn squares(self, state: &GameState, player: PlayerId, region: Region, terrain: &TerrainMasks) -> u32 {
+        let sites = |chosen: &dyn Fn(&crate::state::Site) -> bool| if region == Region::Void { 0 } else {
+            state.sites.iter().flatten().filter(|site| chosen(site)).fold(0, |mask, site| mask | bit(site.sq))
+        };
+        let occupied = |by: PlayerId, sq| state.units.iter()
+            .any(|unit| unit.controller == by && geometry::occupied_sites(state, unit) & bit(sq) != 0);
+        let edge_row = |y| bit(sq_of(0, y)) | bit(sq_of(GRID_W - 1, y));
+        match self {
+            Self::AnySite => sites(&|_| true),
+            Self::WaterSite => sites(&|site| terrain.water & bit(site.sq) != 0),
+            Self::EliteOrUniqueSite => sites(&|site| !site.is_rubble
+                && matches!(site.card.def().rarity, Rarity::Elite | Rarity::Unique)),
+            Self::SiteWithoutEnemies => sites(&|site| !occupied(1 - player, site.sq)),
+            Self::AlliedSiteWithEnemy => {
+                let own = state.site_owner_mask(player);
+                sites(&|site| own & bit(site.sq) != 0 && occupied(1 - player, site.sq))
+            }
+            Self::UnderAnySite => if region == Region::Surface { 0 } else { sites(&|_| true) },
+            Self::Corner => edge_row(0) | edge_row(GRID_H - 1),
+            Self::OuterColumn => (0..GRID_H).fold(0, |mask, y| mask | edge_row(y)),
+            Self::Void => if region == Region::Void { u32::MAX } else { 0 },
+            Self::WithoutNearbyAllies => if region == Region::Surface {
+                crate::catalog::minion_combat::squares_without_nearby_allies(state, player, terrain.wrap)
+            } else { 0 },
+        }
+    }
+}
+
 pub(crate) fn locations(
     state: &GameState,
     player: PlayerId,
@@ -210,50 +257,26 @@ pub(crate) fn locations(
     if !keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
-    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
-        .or_else(|| crate::catalog::minion_genesis::cast_site_override(card, terrain))
-    {
-        return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
-    }
-    let edge_row = |y| bit(sq_of(0, y)) | bit(sq_of(GRID_W - 1, y));
-    let mut squares = u32::MAX;
-    if card.cast_to_outer_columns() {
-        squares &= (0..GRID_H).fold(0, |mask, y| mask | edge_row(y));
-    }
-    if card.cast_to_corners() {
-        squares &= edge_row(0) | edge_row(GRID_H - 1);
-    }
-    if card.cast_in_void() {
-        return [0, 0, 0, legal[Region::Void as usize] & squares];
-    }
-    let water = card.cast_to_water_only();
-    let isolated = card.cast_without_nearby_allies();
-    if water || isolated {
-        squares &= if water { terrain.water } else { terrain.land | terrain.water };
-        if isolated {
-            squares &= crate::catalog::minion_combat::squares_without_nearby_allies(state, player, terrain.wrap);
-        }
-        return [legal[Region::Surface as usize] & squares, 0, 0, 0];
-    }
-    let extra_sites = crate::catalog::sites_auras::aura_summon_sites(state, player, card)
+    let usual = own_sites
+        | crate::catalog::sites_auras::aura_summon_sites(state, player, card)
         | crate::catalog::sites_auras::site_cast_locations(state, card)
         | crate::catalog::site_modifiers::site_cast_locations(state, player, card)
-        | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
-        | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card)
-        | crate::catalog::minion_conditions::elite_or_unique_cast_sites(state, card);
+        | crate::catalog::minion_restrictions::extra_cast_sites(state, player);
     let areas = REGIONS.map(|region| {
-        let permitted = if required.is_some_and(|required| required != region) {
-            0
-        } else if region == Region::Void || (card.cast_under_any_site() && region != Region::Surface) {
-            u32::MAX
-        } else {
-            own_sites
-                | extra_sites
-                | if region == Region::Surface && keywords.has(Keywords::VOIDWALK) {
-                    terrain.void_overlap
-                } else { 0 }
+        let legal = legal[region as usize];
+        if legal == 0 || required.is_some_and(|required| required != region) { return 0; }
+        let mut may = match region {
+            Region::Void => u32::MAX,
+            Region::Surface if keywords.has(Keywords::VOIDWALK) => usual | terrain.void_overlap,
+            _ => usual,
         };
-        covering(card, legal[region as usize] & squares, permitted)
+        let mut must = u32::MAX;
+        for rule in card.cast_places() {
+            let squares = rule.place.squares(state, player, region, terrain);
+            if rule.may { may |= squares; }
+            if rule.must { must &= squares; }
+        }
+        covering(card, legal, may & must)
     });
     if card.replaces_avatar_on_cast() {
         at_avatar(state, player, areas)

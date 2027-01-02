@@ -2909,11 +2909,7 @@ impl crate::cards::CardId {
             674 => Some(MinionPassive::FreeUnoccupiedLandMovement), // Outback Strider
             698 => Some(MinionPassive::DestroyWhenStruck), // Phantasmal Shade
             700 => Some(MinionPassive::GainStealthOnVoidEntry), // Phase Assassin
-            330 => Some(MinionPassive::SummonToAnySite), // Fey Changeling
-            784 => Some(MinionPassive::SummonToAnySite), // Roaming Monster
             788 => Some(MinionPassive::UntapAfterStrikingUndead), // Rowdy Boys
-            803 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Raiders
-            804 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Scout
             807 => Some(MinionPassive::HealNearbyAlliesSurvivingDamage), // Sawbones
             825 => Some(MinionPassive::MoveSidewaysOnly), // Sedge Crabs
             868 => Some(MinionPassive::OpponentTurnPowerBonus { bonus: 3 }), // Sir Ironside
@@ -2925,7 +2921,6 @@ impl crate::cards::CardId {
             990 => Some(MinionPassive::FloodOccupiedSite), // Tide Naiads
             1035 => Some(MinionPassive::KillEnemiesOnVoidEntry), // Varistus the Evictor
             1061 => Some(MinionPassive::DrawOnFirstCornerEntry), // Wayfaring Pilgrim
-            1063 => Some(MinionPassive::CastAlliedSiteWithEnemy), // Weathered Trunks
             1069 => Some(MinionPassive::LifeCompareCastDiscount { discount: 2, more_life: false }), // White Knight
             1088 => Some(MinionPassive::PowerPerDeadBeast { per_beast: 1 }), // Wolpertinger
             1104 => Some(MinionPassive::AirborneWhileWarded), // Zeppelin of Zealots
@@ -3370,41 +3365,22 @@ impl crate::cards::CardId {
             _ => false,
         }
     }
-    pub(crate) fn cast_to_water_only(self) -> bool {
+    pub(crate) fn cast_places(self) -> &'static [crate::casting::minion::CastPlace] {
+        use crate::casting::minion::{CastPlace, Place::*};
         match self.0 {
-            563 => true, // Lugbog Cat
-            _ => false,
-        }
-    }
-    pub(crate) fn cast_without_nearby_allies(self) -> bool {
-        match self.0 {
-            1120 => true, // Lone Wolf
-            _ => false,
-        }
-    }
-    pub(crate) fn cast_to_outer_columns(self) -> bool {
-        match self.0 {
-            362 => true, // Forsaken
-            _ => false,
-        }
-    }
-    pub(crate) fn cast_to_corners(self) -> bool {
-        match self.0 {
-            268 => true, // Dormant Monstrosity
-            977 => true, // The Ninth Legion
-            _ => false,
-        }
-    }
-    pub(crate) fn cast_in_void(self) -> bool {
-        match self.0 {
-            268 => true, // Dormant Monstrosity
-            _ => false,
-        }
-    }
-    pub(crate) fn cast_under_any_site(self) -> bool {
-        match self.0 {
-            835 => true, // Sewer Rats
-            _ => false,
+            164 => &[CastPlace { place: EliteOrUniqueSite, may: true, must: false }], // Castle Haunt
+            268 => &[CastPlace { place: Corner, may: false, must: true }, CastPlace { place: Void, may: false, must: true }], // Dormant Monstrosity
+            330 => &[CastPlace { place: AnySite, may: true, must: false }], // Fey Changeling
+            362 => &[CastPlace { place: OuterColumn, may: false, must: true }], // Forsaken
+            563 => &[CastPlace { place: WaterSite, may: true, must: true }], // Lugbog Cat
+            784 => &[CastPlace { place: AnySite, may: true, must: false }], // Roaming Monster
+            803 => &[CastPlace { place: SiteWithoutEnemies, may: true, must: false }], // Saracen Raiders
+            804 => &[CastPlace { place: SiteWithoutEnemies, may: true, must: false }], // Saracen Scout
+            835 => &[CastPlace { place: UnderAnySite, may: true, must: false }], // Sewer Rats
+            977 => &[CastPlace { place: Corner, may: false, must: true }], // The Ninth Legion
+            1063 => &[CastPlace { place: AlliedSiteWithEnemy, may: false, must: true }], // Weathered Trunks
+            1120 => &[CastPlace { place: WithoutNearbyAllies, may: true, must: true }], // Lone Wolf
+            _ => &[],
         }
     }
     pub(crate) fn location_reduction(self) -> Option<(crate::casting::minion::Population, u16)> {
@@ -3456,7 +3432,7 @@ impl crate::cards::CardId {
             67 => Some(MinionCondition::ChargeAndLethalIfAllyDiedLastTurn), // Avenging Angel
             81 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 2, use_skeleton_region: false }), // Barrow Wight
             122 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true }), // Bone Jumble
-            164 => Some(MinionCondition::CastEliteOrUniqueDiesIfLeaves), // Castle Haunt
+            164 => Some(MinionCondition::DiesIfItLeavesItsSummoningSite), // Castle Haunt
             300 => Some(MinionCondition::PowerIfLostLifeThisTurn { bonus: 2 }), // Enraged Familiar
             326 => Some(MinionCondition::LeapOverAdjacentSites), // Felbog Frog Men
             367 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true }), // Fowl Bones

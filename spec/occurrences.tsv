@@ -1037,7 +1037,8 @@ Jussi Puffins	Static	0	Continuous	=Airborne, Submerge Can move as if the opposit
 Felbog Frog Men	Static	0	Continuous	TEXT
 Outback Strider	Static	0	Continuous	TEXT
 Haast Eagle	Static	0	Continuous	=Airborne May carry a weaker allied minion.
-Castle Haunt	Static	0	Continuous	=May be cast to any Elite or Unique site. Dies if it leaves its summoning site.
+Castle Haunt	Static	0	Cast	LINE_1
+Castle Haunt	Static	1	Continuous	LINE_3
 Hollow One	Static	0	Continuous	TEXT
 Army of the Dead	Trigger	0	AfterInstruction	TEXT
 Accursed Albatross	Trigger	0	DeathWave	=Airborne When a unit kills Accursed Albatross, kill that unit's other allied minions it's nearby.

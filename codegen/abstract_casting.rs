@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalog::core_plans as core;
 use crate::catalog::{Bound, SiteFilter};
-use crate::declarations::{CastRule, Population};
+use crate::declarations::{CastPlace, CastRule, Population};
 use core::ops::{CastReaction, CastResponse, CollectionAccessRule, CollectionEntry, DocumentCast};
 
 pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
@@ -172,6 +172,30 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
     Some(true)
 }
 
+fn cast_place(t: &mut Vec<Term>, place: CastPlace) {
+    use CastPlace::*;
+    let site = |when: &'static str| read(Location, R::Site, Present).at(Scope::AtDestination).when(when);
+    let term = match place {
+        AnySite => site("any site"),
+        EliteOrUniqueSite => site("Elite or Unique site"),
+        UnderAnySite => site("underground or underwater beneath any site"),
+        WaterSite => read(Location, R::Water, Present).at(Scope::AtDestination).when("water site"),
+        Corner => read(Location, R::Location, Present).at(Scope::AtDestination).when("corner"),
+        OuterColumn => read(Location, R::Location, Present).at(Scope::AtDestination).when("outer column"),
+        Void => read(Location, R::Region, Present).at(Scope::AtDestination).when("void"),
+        WithoutNearbyAllies => read(Ally, R::Existence, Absent).at(Scope::Nearby).when("no allies near proposed destination"),
+        SiteWithoutEnemies => {
+            t.push(site("any site"));
+            read(Enemy, R::Location, Absent).at(Scope::AtDestination)
+        }
+        AlliedSiteWithEnemy => {
+            t.push(site("allied site"));
+            read(Enemy, R::Location, Present).at(Scope::AtDestination)
+        }
+    };
+    t.push(term);
+}
+
 fn cast_permissions(t: &mut Vec<Term>, rules: &[CastRule]) {
     use CastRule::*;
     for &rule in rules {
@@ -204,39 +228,15 @@ fn cast_permissions(t: &mut Vec<Term>, rules: &[CastRule]) {
                     .at(Scope::Adjacent)
                     .branch(Branch::Success),
             ]),
-            Corner | OuterColumn => t.push(
-                read(Location, R::Location, Present)
-                    .at(Scope::AtDestination)
-                    .when(if rule == Corner {
-                        "corner"
-                    } else {
-                        "outer column"
-                    }),
-            ),
-            Void => t.push(
-                read(Location, R::Region, Present)
-                    .at(Scope::AtDestination)
-                    .when("void"),
-            ),
-            WaterSite => t.push(
-                read(Location, R::Water, Present)
-                    .at(Scope::AtDestination)
-                    .when("any legal water site"),
-            ),
-            WithoutNearbyAllies => t.push(
-                read(Ally, R::Existence, Absent)
-                    .at(Scope::Nearby)
-                    .when("no allies near proposed destination"),
-            ),
-            UnderAnySite => t.extend([
-                read(Location, R::Site, Present).at(Scope::AtDestination),
-                write(Source, R::Location, Grant)
-                    .at(Scope::AtDestination)
-                    .when("may cast underneath any eligible site"),
-                read(Location, R::Region, Present)
-                    .at(Scope::AtDestination)
-                    .when("underground option"),
-            ]),
+            To { place, may, must } => {
+                cast_place(t, place);
+                if may {
+                    t.push(write(Source, R::Location, Grant).at(Scope::AtDestination).when("added cast destinations"));
+                }
+                if must {
+                    t.push(write(Source, R::Location, Prevent).at(Scope::AtDestination).when("any other cast destination"));
+                }
+            }
             Discount(population, amount) => {
                 let (subject, scope, condition) = match population {
                     Population::HereOrAdjacent => (
@@ -732,7 +732,7 @@ mod tests {
         cast_permissions(
             &mut terms,
             &[
-                CastRule::WithoutNearbyAllies,
+                CastRule::To { place: CastPlace::WithoutNearbyAllies, may: true, must: true },
                 CastRule::Discount(Population::EnemiesInWaterBody, 3),
             ],
         );

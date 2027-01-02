@@ -103,8 +103,6 @@ pub(super) fn spatial(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &
                 | ImmuneToImmobilizeAndDisable
                 | ChargeIfDeadSqueakers
                 | GenesisSummonAndBlockProjectiles
-                | CastAnySiteWithoutEnemies
-                | CastAlliedSiteWithEnemy
                 | FloodOccupiedSite
                 | DestroyWhenStruck
                 | UntapAfterStrikingUndead
@@ -112,7 +110,6 @@ pub(super) fn spatial(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &
                 | OpponentTurnPowerBonus { .. }
                 | PowerPerDeadBeast { .. }
                 | ImmuneToBanishDestroyModify
-                | SummonToAnySite
                 | AirborneWhileWarded
                 | DisableAdjacentRestingMinions
                 | UntapOnFirstFightEachTurn

@@ -176,7 +176,7 @@ families! {
     combat: d::CombatRuleSpec = line(COMBAT_RULES);
     sentinel_trap: i16 = line(SENTINEL_TRAP_RULES);
     minion_passive: d::MinionPassiveSpec = full_or_line(MINION_PASSIVE_RULES);
-    minion_condition: d::MinionConditionSpec = exact(MINION_CONDITION_RULES);
+    minion_condition: d::MinionConditionSpec = full_or_line(MINION_CONDITION_RULES);
     unit_genesis: d::UnitGenesisSpec = full_or_line(UNIT_GENESIS_RULES);
     unit_rule_deathrite: d::UnitRuleDeathriteSpec = line(UNIT_RULE_DEATHRITES);
     hook_deathrite: d::DeathTrigger = line(HOOK_DEATHRITE_RULES);

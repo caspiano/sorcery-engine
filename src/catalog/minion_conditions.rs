@@ -199,21 +199,11 @@ pub(crate) fn cast_cost_override(
     None
 }
 
-/// "May be cast to any Elite or Unique site": sites added to the player's usual ones.
-pub(crate) fn elite_or_unique_cast_sites(state: &GameState, card: CardId) -> u32 {
-    if card.minion_condition() != Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves) {
-        return 0;
-    }
-    state.sites.iter().flatten()
-        .filter(|site| !site.is_rubble && matches!(site.card.def().rarity, Rarity::Elite | Rarity::Unique))
-        .fold(0, |mask, site| mask | bit(site.sq))
-}
-
 /// A Haunt summoned to a void has no summoning site (FAQ 3dbfe226-5eaf-4909-9f79-f92092ee6274).
 pub(crate) fn record_castle_haunt_summon(state: &mut GameState, unit_id: u16, sq: u8) {
     if state.sites[usize::from(sq)].is_some()
         && let Some(unit) = state.unit_index(unit_id).map(|i| &state.units[i])
-        && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
+        && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::DiesIfItLeavesItsSummoningSite)
         && !state.minion_conditions.castle_haunt_sites.iter().any(|home| home.unit_id == unit_id)
     {
         state.minion_conditions.castle_haunt_sites.push(SummoningSite { unit_id, sq, there: true });
@@ -222,7 +212,7 @@ pub(crate) fn record_castle_haunt_summon(state: &mut GameState, unit_id: u16, sq
 
 /// Whether the summoning site of this Castle Haunt is on one of these squares. The Haunt dies one step away from there.
 pub(crate) fn home_within(state: &GameState, unit: &Unit, squares: u32) -> bool {
-    unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
+    unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::DiesIfItLeavesItsSummoningSite)
         && state.minion_conditions.castle_haunt_sites.iter()
             .any(|home| home.unit_id == unit.id && squares & bit(home.sq) != 0 && state.sites[usize::from(home.sq)].is_some())
 }
@@ -238,7 +228,7 @@ pub(crate) fn settle_castle_haunts(state: &mut GameState, moved: bool) {
         let unit = &mut state.units[index];
         let there = unit.sq == home.sq;
         if moved && home.there && !there && !unit.silenced && !unit.is_disabled()
-            && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
+            && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::DiesIfItLeavesItsSummoningSite)
         {
             unit.request_destruction();
         }

@@ -755,8 +755,6 @@ pub enum MinionPassiveSpec {
     ImmuneToImmobilizeAndDisable,
     ChargeIfDeadSqueakers,
     GenesisSummonAndBlockProjectiles,
-    CastAnySiteWithoutEnemies,
-    CastAlliedSiteWithEnemy,
     FloodOccupiedSite,
     DestroyWhenStruck,
     UntapAfterStrikingUndead,
@@ -764,7 +762,6 @@ pub enum MinionPassiveSpec {
     OpponentTurnPowerBonus { bonus: i16 },
     PowerPerDeadBeast { per_beast: i16 },
     ImmuneToBanishDestroyModify,
-    SummonToAnySite,
     AirborneWhileWarded,
     DisableAdjacentRestingMinions,
     UntapOnFirstFightEachTurn,
@@ -794,7 +791,7 @@ pub enum MinionConditionSpec {
     ChargeAndLethalIfAllyDiedLastTurn,
     DisabledUntilNearbyMortalOrBeastDies,
     FreeCastIfAlliedMortalDiedThisTurn,
-    CastEliteOrUniqueDiesIfLeaves,
+    DiesIfItLeavesItsSummoningSite,
     LeapOverAdjacentSites,
     SacrificeSkeletonToSummonFromCemetery { mana_cost: u8, use_skeleton_region: bool },
 }
@@ -1096,10 +1093,17 @@ pub enum Instruction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Population { HereOrAdjacent, EnemiesInWaterBody }
 
+/// The places that a casting rule names. None of them says at which level: that comes from the minion's abilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastPlace {
+    AnySite, WaterSite, EliteOrUniqueSite, SiteWithoutEnemies, AlliedSiteWithEnemy, UnderAnySite,
+    Corner, OuterColumn, Void, WithoutNearbyAllies,
+}
+
+/// "May" adds a place to the usual ones. "Must" excludes every other place. "Can and must" does both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastRule {
-    ReplaceAvatar, SummonEvil, Corner, Void, OuterColumn, WaterSite,
-    WithoutNearbyAllies, UnderAnySite, Discount(Population, u8),
+    ReplaceAvatar, SummonEvil, To { place: CastPlace, may: bool, must: bool }, Discount(Population, u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1121,29 +1125,20 @@ impl CastRules {
         self.len += 1;
         self
     }
-    pub const fn in_void(self) -> Self { self.push(CastRule::Void) }
+    pub const fn must(self, place: CastPlace) -> Self {
+        self.push(CastRule::To { place, may: false, must: true })
+    }
     pub const fn discount(self, pop: Population, amount: u8) -> Self {
         self.push(CastRule::Discount(pop, amount))
     }
-    pub const fn without(self, scope: crate::domain::Scope, role: crate::domain::Role) -> Self {
-        match (scope, role) {
-            (crate::domain::Scope::Nearby, crate::domain::Role::Ally) => {
-                if self.len == 0 {
-                    Self::single(CastRule::WithoutNearbyAllies)
-                } else {
-                    self.push(CastRule::WithoutNearbyAllies)
-                }
-            }
-            _ => panic!("unsupported cast destination exclusion"),
-        }
-    }
 }
 
-pub const fn any_site() -> CastRules { CastRules { items: [CastRule::WaterSite; 4], len: 0 } }
-pub const fn corner() -> CastRules { CastRules::single(CastRule::Corner) }
-pub const fn outer_column() -> CastRules { CastRules::single(CastRule::OuterColumn) }
-pub const fn water_site() -> CastRules { CastRules::single(CastRule::WaterSite) }
-pub const fn under_any_site() -> CastRules { CastRules::single(CastRule::UnderAnySite) }
+const fn to(place: CastPlace, may: bool, must: bool) -> CastRules {
+    CastRules::single(CastRule::To { place, may, must })
+}
+pub const fn may(place: CastPlace) -> CastRules { to(place, true, false) }
+pub const fn must(place: CastPlace) -> CastRules { to(place, false, true) }
+pub const fn can_and_must(place: CastPlace) -> CastRules { to(place, true, true) }
 pub const fn replace_avatar() -> CastRules { CastRules::single(CastRule::ReplaceAvatar) }
 pub const fn summon_evil() -> CastRules { CastRules::single(CastRule::SummonEvil) }
 pub const fn discount(pop: Population, amount: u8) -> CastRules {

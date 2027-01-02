@@ -361,7 +361,8 @@ printings! { Minion;
     ///
     /// Dies if it leaves its summoning site.
     CastleHaunt {
-        minion_condition => CastEliteOrUniqueDiesIfLeaves;
+        cast_rules: opening => may(CastPlace::EliteOrUniqueSite);
+        minion_condition: closing => DiesIfItLeavesItsSummoningSite;
     },
     /// Provides (A)
     CastleServants with frame(Air) {
@@ -564,7 +565,7 @@ printings! { Minion;
     /// Must be cast to a corner void, costing (2) less for each unit in an adjacent square.
     DormantMonstrosity {
         keywords [Voidwalk];
-        cast_rules: paragraph => corner().in_void().discount(HereOrAdjacent, 2);
+        cast_rules: paragraph => must(CastPlace::Corner).must(CastPlace::Void).discount(HereOrAdjacent, 2);
     },
     /// Airborne, Stealth
     ///
@@ -675,6 +676,7 @@ printings! { Minion;
     ///
     /// Genesis → You may return a minion here to its owner’s hand.
     FeyChangeling {
+        cast_rules: opening => may(CastPlace::AnySite);
         prompted_genesis: closing => select(Here, Choose(Minion), ReturnToHand).optional();
     },
     /// Tap → Gain (2) this turn.
@@ -725,7 +727,7 @@ printings! { Minion;
     /// Must be cast to an outer column.
     Forsaken {
         keywords [Voidwalk];
-        cast_rules: paragraph => outer_column();
+        cast_rules: paragraph => must(CastPlace::OuterColumn);
     },
     /// Airborne
     ///
@@ -1231,7 +1233,7 @@ printings! { Minion;
     },
     /// Can and must be cast to any water site.
     LugbogCat {
-        cast_rules => water_site();
+        cast_rules => can_and_must(CastPlace::WaterSite);
     },
     /// Can't defend or intercept.
     LumberingGiant {
@@ -1808,7 +1810,7 @@ printings! { Minion;
     },
     /// May be summoned to any site.
     RoamingMonster {
-        minion_passive => SummonToAnySite;
+        cast_rules => may(CastPlace::AnySite);
     },
     /// Burrowing
     ///
@@ -1872,11 +1874,11 @@ printings! { Minion;
     /// May be cast to any site without enemies.
     SaracenRaiders {
         keywords [Charge];
-        minion_passive => CastAnySiteWithoutEnemies;
+        cast_rules => may(CastPlace::SiteWithoutEnemies);
     },
     /// May be cast to any site without enemies.
     SaracenScout {
-        minion_passive => CastAnySiteWithoutEnemies;
+        cast_rules => may(CastPlace::SiteWithoutEnemies);
     },
     /// If a nearby allied minion survives damage, fully heal it.
     Sawbones {
@@ -1953,7 +1955,7 @@ printings! { Minion;
     /// Burrowing, Submerge
     SewerRats {
         keywords [Burrowing, Submerge];
-        cast_rules: opening => under_any_site();
+        cast_rules: opening => may(CastPlace::UnderAnySite);
     },
     /// Disabled until an adjacent Spellcaster taps to release him.
     ShackledDemon {
@@ -2377,7 +2379,7 @@ printings! { Minion;
     /// Deathrite → Return to hand.
     TheNinthLegion {
         keywords [Voidwalk];
-        cast_rules: opening => corner();
+        cast_rules: opening => must(CastPlace::Corner);
     },
     /// Airborne
     ///
@@ -2565,7 +2567,7 @@ printings! { Minion;
     },
     /// Must be cast to an allied site occupied by an enemy.
     WeatheredTrunks {
-        minion_passive => CastAlliedSiteWithEnemy;
+        cast_rules => must(CastPlace::AlliedSiteWithEnemy);
     },
     /// Airborne, Lance
     WeightlessSquire {
@@ -2732,7 +2734,7 @@ printings! { Minion;
     /// Can and must be cast to any location without allies nearby.
     LoneWolf {
         keywords [Stealth];
-        cast_rules: paragraph => any_site().without(Nearby, Ally);
+        cast_rules: paragraph => can_and_must(CastPlace::WithoutNearbyAllies);
     },
     /// Movement +3
     NamiraCheetah {

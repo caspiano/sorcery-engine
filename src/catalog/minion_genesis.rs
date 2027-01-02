@@ -12,7 +12,7 @@ use crate::engine::Action;
 use crate::damage::scripted::{self, Return};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{DEMON_MINION_TYPE, GIANT_MINION_TYPE, UNDEAD_MINION_TYPE};
-use crate::grid::{Loc, TerrainMasks, adjacent_area, adjacent_mask, bit};
+use crate::grid::{Loc, adjacent_area, adjacent_mask, bit};
 use crate::state::{GameState, Unit};
 use crate::generated_rule_permissions::{EntryConstraint,entry_choice::{Outcome,Reach,Subject,PromptedGenesis}};
 use smallvec::SmallVec;
@@ -51,11 +51,6 @@ pub(crate) fn grants_disable_immunity(card: CardId) -> bool {
 
 pub(crate) fn cannot_be_disabled(unit: &Unit) -> bool {
     unit.granted_disable_immunity || (!unit.silenced && grants_disable_immunity(unit.card))
-}
-
-pub(crate) fn cast_site_override(card: CardId, terrain: &TerrainMasks) -> Option<u32> {
-    matches!(card.minion_passive(),Some(crate::sites::rules::MinionPassive::SummonToAnySite))
-        .then_some(terrain.land | terrain.water)
 }
 
 pub(crate) fn has_genesis(card: CardId) -> bool {

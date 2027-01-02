@@ -741,7 +741,12 @@ pub(crate) fn instructions(card: &Card) -> Slots {
                 }
             }
             for (text, rules) in MINION_CAST {
-                if line == *text { assert!(source.replace(Bound::Cast(rules.as_slice())).is_none()); }
+                // Cards that share a clause declare it once each.
+                if line == *text {
+                    let rules = Bound::Cast(rules.as_slice());
+                    assert!(source.as_ref().is_none_or(|earlier| *earlier == rules), "conflicting cast rules for {line}");
+                    source = Some(rules);
+                }
             }
             for &(text, rule) in ZERO_UNLESS_ADJACENT {
                 if line == text {
@@ -2532,7 +2537,10 @@ fn emit_cast_rules(cards: &[Card], slots: &[Slots], out: &mut String) {
         for (_, binding) in &slot.sources {
             let Bound::Cast(rules) = binding else { continue };
             for &rule in *rules {
-                assert!(!groups[id].iter().any(|r| std::mem::discriminant(r) == std::mem::discriminant(&rule)),
+                assert!(!groups[id].iter().any(|&earlier| match (earlier, rule) {
+                    (To { place: a, .. }, To { place: b, .. }) => a == b,
+                    _ => std::mem::discriminant(&earlier) == std::mem::discriminant(&rule),
+                }),
                     "conflicting cast rules on {}: {rule:?}", cards[id].name);
                 groups[id].push(rule);
             }
@@ -2540,9 +2548,6 @@ fn emit_cast_rules(cards: &[Card], slots: &[Slots], out: &mut String) {
     }
     for (method, rule) in [
         ("replaces_avatar_on_cast", ReplaceAvatar), ("summons_evil_from_hand", SummonEvil),
-        ("cast_to_water_only", WaterSite), ("cast_without_nearby_allies", WithoutNearbyAllies),
-        ("cast_to_outer_columns", OuterColumn), ("cast_to_corners", Corner),
-        ("cast_in_void", Void), ("cast_under_any_site", UnderAnySite),
     ] {
         writeln!(out, "    pub(crate) fn {method}(self) -> bool {{\n        match self.0 {{").unwrap();
         for (id, _) in groups.iter().enumerate().filter(|(_, g)| g.contains(&rule)) {
@@ -2550,6 +2555,17 @@ fn emit_cast_rules(cards: &[Card], slots: &[Slots], out: &mut String) {
         }
         out.push_str("            _ => false,\n        }\n    }\n");
     }
+    out.push_str("    pub(crate) fn cast_places(self) -> &'static [crate::casting::minion::CastPlace] {\n        use crate::casting::minion::{CastPlace, Place::*};\n        match self.0 {\n");
+    for (id, group) in groups.iter().enumerate() {
+        let places: Vec<_> = group.iter().filter_map(|&rule| match rule {
+            To { place, may, must } => Some(format!("CastPlace {{ place: {place:?}, may: {may}, must: {must} }}")),
+            _ => None,
+        }).collect();
+        if !places.is_empty() {
+            writeln!(out, "            {id} => &[{}], // {}", places.join(", "), cards[id].name).unwrap();
+        }
+    }
+    out.push_str("            _ => &[],\n        }\n    }\n");
     out.push_str("    pub(crate) fn location_reduction(self) -> Option<(crate::casting::minion::Population, u16)> {\n        match self.0 {\n");
     for (id, group) in groups.iter().enumerate() {
         for &rule in group {
@@ -2564,22 +2580,25 @@ fn emit_cast_rules(cards: &[Card], slots: &[Slots], out: &mut String) {
 
 #[test]
 fn placement_and_population_can_be_combined_or_used_independently() {
-    use super::declarations::{CastRule::*, Population::*};
+    use super::declarations::{CastPlace::*, CastRule::*, Population::*};
+    const fn must(place: super::declarations::CastPlace) -> CastRule { To { place, may: false, must: true } }
     let cards = ["corner", "count", "both"].map(|text| serde_json::from_value(
         serde_json::json!({"name":text, "type":"Minion", "text":text,"keywords":{},"script":{}})
     ).unwrap());
     let mut out = String::new();
-    let rules: [&'static [CastRule]; 3] = [&[Corner, Void], &[Discount(HereOrAdjacent, 3)], &[WaterSite, WithoutNearbyAllies, Corner]];
-    let slots = rules.map(|r| Slots { sources: vec![(0, Bound::Cast(r))], ..Slots::default() });
+    const RULES: [&[CastRule]; 3] = [
+        &[must(Corner), must(Void)], &[Discount(HereOrAdjacent, 3)],
+        &[To { place: WaterSite, may: true, must: true }, To { place: AnySite, may: true, must: false }],
+    ];
+    let slots = RULES.map(|r| Slots { sources: vec![(0, Bound::Cast(r))], ..Slots::default() });
     emit_cast_rules(&cards, &slots, &mut out);
     let method = |name: &str| out.split_once(&format!("fn {name}(")).unwrap().1.split_once("_ =>").unwrap().0;
-    assert!(method("cast_to_corners").contains("0 => true"));
-    assert!(!method("cast_to_corners").contains("1 =>"));
+    let places = method("cast_places");
+    assert!(places.contains("0 => &[CastPlace { place: Corner, may: false, must: true }, CastPlace { place: Void, may: false, must: true }]"));
+    assert!(!places.contains("1 =>"));
+    assert!(places.contains("2 => &[CastPlace { place: WaterSite, may: true, must: true }, CastPlace { place: AnySite, may: true, must: false }]"));
     assert!(!method("location_reduction").contains("0 =>"));
     assert!(method("location_reduction").contains("HereOrAdjacent, 3"));
-    for name in ["cast_to_water_only", "cast_without_nearby_allies", "cast_to_corners"] {
-        assert!(method(name).contains("2 => true"));
-    }
 }
 
 pub fn rule_permissions(cards: &[Card]) -> String {

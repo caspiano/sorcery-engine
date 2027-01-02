@@ -3,7 +3,6 @@ use TargetRangeSpec::*;
 use UnitRuleAbilityEffectSpec::*;
 use UnitRuleDeathriteSpec::*;
 use crate::catalog::OutputCard;
-use crate::domain::{Role::Ally, Scope::Nearby};
 use crate::dsl::book;
 use crate::dsl::cards;
 use super::*;

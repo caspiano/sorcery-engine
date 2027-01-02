@@ -1105,7 +1105,7 @@ mod tests {
             " {hollow} => Some(MinionCondition::DisabledUntilNearbyMortalOrBeastDies),"
         )));
         assert!(rules.contains(&format!(
-            " {haunt} => Some(MinionCondition::CastEliteOrUniqueDiesIfLeaves),"
+            " {haunt} => Some(MinionCondition::DiesIfItLeavesItsSummoningSite),"
         )));
         assert!(rules.contains(&format!(
             " {wight} => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery {{ mana_cost: 2, use_skeleton_region: false }}),"
@@ -1630,16 +1630,17 @@ mod tests {
         let rules = catalog::rule_permissions(&cards);
         assert!(rules.contains(&format!(" {dig} => Some(DiggingGrant::AlliedOnSites {{ diagonal: true }}), // Renamed Digging")));
         assert!(rules.contains(&format!(" {harb} => Some(MarkedCastPolicy {{ setup_squares: 3, discount: 1 }}), // Renamed Harbinger")));
-        assert!(rules.contains(&format!(" {dorm} => true, // Renamed Dormant")));
+        assert!(rules.contains(&format!(" {dorm} => &[CastPlace {{ place: Corner, may: false, must: true }}, CastPlace {{ place: Void, may: false, must: true }}], // Renamed Dormant")));
         assert!(rules.contains(&format!(" {krak} => Some((crate::casting::minion::Population::EnemiesInWaterBody, 1)), // Renamed Kraken")));
         assert!(rules.contains(&format!(" {mum} => Some(SummonModifier::UndergroundAmbush {{ safe: true, enemy_only: true }}), // Renamed Mummies")));
-        assert!(rules.contains(&format!(" {cat} => true, // Renamed Cat")));
-        assert!(rules.contains(&format!(" {wolf} => true, // Renamed Wolf")));
-        assert!(rules.contains(&format!(" {fors} => true, // Renamed Forsaken")));
-        assert!(rules.contains(&format!(" {ninth} => true, // Renamed Ninth")));
-        assert!(rules.contains(&format!(" {rats} => true, // Renamed Rats")));
-        assert!(!rules.contains(&format!(" {magic} => true,")));
-        assert_reordered_rule(&mut cards, "Renamed Rats", "true, // Renamed Rats");
+        assert!(rules.contains(&format!(" {cat} => &[CastPlace {{ place: WaterSite, may: true, must: true }}], // Renamed Cat")));
+        assert!(rules.contains(&format!(" {wolf} => &[CastPlace {{ place: WithoutNearbyAllies, may: true, must: true }}], // Renamed Wolf")));
+        assert!(rules.contains(&format!(" {fors} => &[CastPlace {{ place: OuterColumn, may: false, must: true }}], // Renamed Forsaken")));
+        assert!(rules.contains(&format!(" {ninth} => &[CastPlace {{ place: Corner, may: false, must: true }}], // Renamed Ninth")));
+        let under = "&[CastPlace { place: UnderAnySite, may: true, must: false }], // Renamed Rats";
+        assert!(rules.contains(&format!(" {rats} => {under}")));
+        assert!(!rules.contains(&format!(" {magic} => &[CastPlace")));
+        assert_reordered_rule(&mut cards, "Renamed Rats", under);
     }
 
 }
