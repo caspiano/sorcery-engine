@@ -203,13 +203,19 @@
 }
 .pick {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: center;
   border-top: 1px solid var(--hair);
 }
-.pick > small {
-  text-align: right;
+.pick .thumb {
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  margin: 2px 0;
+}
+.pick .mana {
+  color: var(--muted);
 }
 .pick:hover {
   background: var(--surface);
@@ -294,10 +300,12 @@
 .extras .fold small {
   margin-left: 8px;
 }
-.extras .pick {
-  min-height: 27px;
+.extras .pick > b {
+  min-width: 16px;
+  font-weight: 400;
+  text-align: right;
 }
-.extras .pick > small:last-child,
+.extras .pick > small,
 .extras .pack small {
   overflow: hidden;
   max-width: 150px;

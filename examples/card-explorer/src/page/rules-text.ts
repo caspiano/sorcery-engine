@@ -36,7 +36,8 @@ function createElementSymbol(name: string) {
   return label(mark, name);
 }
 
-const createMana = (amount: string) => label(create("span", amount, "mana"), `${amount} mana`);
+export const createMana = (amount: string) =>
+  label(create("span", amount, "mana"), `${amount} mana`);
 
 function label(mark: HTMLElement, text: string) {
   mark.setAttribute("role", "img");

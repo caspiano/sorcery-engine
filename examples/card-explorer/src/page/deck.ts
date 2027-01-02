@@ -10,6 +10,8 @@ import { quote } from "../search/syntax";
 import { resetSuggestions } from "./autocomplete";
 import { openCard } from "./card-dialog";
 import { cardOf, cardRows, knowsOwned, related, relatedCards, rowOf } from "./catalogue";
+import { createThumbnail } from "./card-view";
+import { createMana } from "./rules-text";
 import { renderCurve } from "./curve";
 import { button, byId, create, createFold, plural, setPressed } from "./dom";
 import { setUpImport, showImport } from "./deck-import";
@@ -267,7 +269,7 @@ function createExtraLine({ name, count, neededBy }: Extra) {
   const open = button(name, () => openCard(rowOf(name)));
   open.className = "open";
   const line = create("div", null, "pick");
-  line.append(create("small", count), open, why);
+  line.append(createThumbnail(rowOf(name)), open, why, create("b", count));
   return line;
 }
 
@@ -305,9 +307,8 @@ function createLine(pick: PickedCard, pile: Pile) {
   const name = button(card.name, () => openCard(row));
   name.className = "open";
   const line = create("div", null, "pick");
-  const cost = create("small", row.card.cost);
-  cost.title = "Mana cost";
-  line.append(cost, name, createStepper(card, pile));
+  const cost = card.cost == null ? create("span") : createMana(String(card.cost));
+  line.append(createThumbnail(row), name, cost, createStepper(card, pile));
   return line;
 }
 

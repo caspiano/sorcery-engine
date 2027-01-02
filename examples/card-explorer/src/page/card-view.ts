@@ -18,13 +18,6 @@ export function createResult(row: Row): HTMLElement {
 /** One line of the list. */
 export function createCardRow(row: Row): HTMLElement {
   const { card } = row;
-  const thumbnail = button("", () => openCard(row));
-  thumbnail.className = "open thumb";
-  // The name beside it does the same.
-  thumbnail.tabIndex = -1;
-  thumbnail.setAttribute("aria-hidden", "true");
-  if (card.art) thumbnail.append(createPicture(card));
-
   const rules = create("div", null, "rules");
   rules.append(...createRules(card.text || "—"));
   const reason = state.ranking?.cards.get(card.name)?.reason;
@@ -40,7 +33,7 @@ export function createCardRow(row: Row): HTMLElement {
   }
 
   const layout = create("div", null, "card");
-  layout.append(thumbnail, createTitle(row), rules, createCopies(card));
+  layout.append(createThumbnail(row), createTitle(row), rules, createCopies(card));
   const article = create("article");
   article.append(layout);
   // The name is the button for the keyboard. For a pointer, the whole row is.
@@ -49,6 +42,16 @@ export function createCardRow(row: Row): HTMLElement {
     if (!isOnButton && getSelection()?.isCollapsed) openCard(row);
   };
   return article;
+}
+
+/** A piece of the art. The name beside it opens the card as well, so the keyboard skips this one. */
+export function createThumbnail(row: Row) {
+  const thumbnail = button("", () => openCard(row));
+  thumbnail.className = "open thumb";
+  thumbnail.tabIndex = -1;
+  thumbnail.setAttribute("aria-hidden", "true");
+  if (row.card.art) thumbnail.append(createPicture(row.card));
+  return thumbnail;
 }
 
 function createTitle(row: Row) {
