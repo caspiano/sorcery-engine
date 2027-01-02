@@ -281,6 +281,17 @@ pub fn token(card: &Card) -> bool {
     card.token || printing(card).is_some_and(|p| p.token)
 }
 
+/// The basic site that a trap is played as, which its first element decides.
+pub fn trap_disguise(card: &Card) -> Option<&'static str> {
+    card.has(crate::dsl::traits::Property::Trap).then(|| {
+        let element = crate::catalog::ELEMENTS
+            .iter()
+            .position(|k| card.thresholds[k].as_u64().unwrap_or(0) > 0)
+            .expect("trap needs a threshold");
+        ["Spire", "Valley", "Wasteland", "Stream"][element]
+    })
+}
+
 pub fn apply_printing_corrections(cards: &mut [Card]) {
     for card in cards {
         let Some(p) = printing(card) else { continue };

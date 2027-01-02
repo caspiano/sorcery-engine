@@ -1,5 +1,5 @@
 use super::{Occurrence, Report};
-use crate::{Card, catalog, dsl::{book, cards::ALL, traits::Row}};
+use crate::{Card, catalog, declarations::{token, trap_disguise}, dsl::{book, cards::ALL, traits::Row}};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,7 +22,7 @@ impl Query {
         let out = std::io::stdout().lock();
         match self {
             Self::AuditCustom => serde_json::to_writer_pretty(out, &report.audit_custom()),
-            Self::Inventory => serde_json::to_writer(out, &report.inventory()),
+            Self::Inventory => serde_json::to_writer(out, &report.inventory(cards)),
             Self::Bindings => {
                 print!("{}", report.binding_audit);
                 return Ok(());
@@ -243,12 +243,18 @@ impl Report {
 
     /// Tags describe the whole printing. The ledger can assign several
     /// occurrences to one execution, or several contributors to one clause.
-    pub(super) fn inventory(&self) -> BTreeMap<&'static str, Value> {
+    pub(super) fn inventory(&self, cards: &[Card]) -> BTreeMap<&'static str, Value> {
         let mut inventory = BTreeMap::new();
         for row in ALL.iter().flat_map(|group| group.iter()) {
             let mut entry = Self::declaration(row);
             entry["instructions"] = json!([]);
             assert!(inventory.insert(row.name, entry).is_none(), "duplicate printing {}", row.name);
+        }
+        for card in cards {
+            let entry = inventory.get_mut(card.name.as_str()).expect("missing printing declaration");
+            entry["token"] = json!(token(card));
+            entry["disguise"] = json!(trap_disguise(card));
+            entry["sites_in_spellbook"] = json!(catalog::core_plans::sites_in_spellbook(card));
         }
         for (id, text) in &self.instructions {
             let card = &self.occurrences[id].ability.card;

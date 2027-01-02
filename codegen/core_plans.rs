@@ -367,6 +367,10 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
     ENTRY_HAND_OR_CONTROL.emit(out, cards);
     out.push_str("impl crate::cards::CardId { pub fn uses_spellbook_for_sites(self)->bool {matches!(self.opening_hand(), Some(OpeningRule::Hand{sites_in_spellbook:true,..}))} }\n");
 }
+/// Whether an Avatar has no atlas and keeps its sites in the spellbook.
+pub(crate) fn sites_in_spellbook(c: &Card) -> bool {
+    bind(c, OPENING_HAND).is_some_and(|row| matches!(row.3, OpeningRule::Hand { sites_in_spellbook: true, .. }))
+}
 pub(super) fn projection(c: &Card, slots: &super::Slots, key: &str, line: &str) -> Option<(String, &'static str)> {
     static OWNERS: std::sync::OnceLock<Owners> = std::sync::OnceLock::new();
     let owners = OWNERS.get_or_init(policies::owners);

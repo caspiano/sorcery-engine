@@ -638,7 +638,7 @@ mod tests {
             );
         }
         let explain = |name: &str| report.explain(cards.iter().find(|c| c.name == name).unwrap());
-        let inventory = report.inventory();
+        let inventory = report.inventory(&cards);
         assert_eq!(inventory.len(), cards.len());
         for card in &cards {
             let row = &inventory[card.name.as_str()];
@@ -658,6 +658,12 @@ mod tests {
         assert_eq!(inventory["Pit Vipers"]["mode"], "keywords");
         assert_eq!(inventory["Pit Vipers"]["keywords"], serde_json::json!(["Burrowing", "Lethal"]));
         assert_eq!(inventory["Magic Missiles"]["shared_from"], "Firebolts");
+        assert_eq!(inventory["Spike Trap"]["disguise"], "Valley");
+        assert!(inventory["Valley"]["disguise"].is_null());
+        assert_eq!(inventory["Skeleton"]["token"], true);
+        assert_eq!(inventory["Spike Trap"]["token"], false);
+        let without_atlas: Vec<_> = inventory.iter().filter(|(_, row)| row["sites_in_spellbook"] == true).map(|(name, _)| *name).collect();
+        assert_eq!(without_atlas, ["Magician"]);
         let aim = &inventory["Cherubim"]["declarations"][0];
         assert_eq!(aim["tag"], "aim");
         assert_eq!(aim["selector"], "paragraph");

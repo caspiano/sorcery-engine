@@ -29,7 +29,7 @@ pub fn format_affinity(values:[u64;4])->String {
     let fields = std::array::from_fn::<_,4,_>(|i|format!("{}: {}", ELEMENTS[i], values[i]));
     format!("Thresholds {{ {} }}", fields.join(", "))
 }
-use super::declarations::{no_printed_tribes, element_mask, token};
+use super::declarations::{no_printed_tribes, element_mask, token, trap_disguise};
 pub fn set(v: &Value) -> bool {
     !v.is_null() && v != false && v != 0 && v != ""
 }
@@ -3410,17 +3410,7 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
         "\n\npub fn trap_disguise(card: CardId) -> Option<CardId> {\n    match card.0 {\n",
     );
     rows(&mut out, cards, |c| {
-        if !c.has(crate::dsl::traits::Property::Trap) {
-            return None;
-        }
-        let i = ELEMENTS
-            .iter()
-            .position(|k| c.thresholds[k].as_u64().unwrap_or(0) > 0)
-            .expect("trap needs a threshold");
-        Some(format!(
-            "Some(CardId({}))",
-            index[["Spire", "Valley", "Wasteland", "Stream"][i]]
-        ))
+        trap_disguise(c).map(|site| format!("Some(CardId({}))", index[site]))
     });
     out.push_str("        _ => None,\n    }\n}");
     out.push_str(
