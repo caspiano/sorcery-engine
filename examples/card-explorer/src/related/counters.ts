@@ -126,7 +126,7 @@ export function createCounters({ rows, duels, matchups, partners, popularity }: 
               level: 1,
               limit: label,
               untested: true,
-              reason: `${capitalise(label)}. By the rules, not seen in the test games.`,
+              reason: `${capitalise(label)}. By the rules.`,
               score: 0,
             });
           }

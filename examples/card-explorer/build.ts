@@ -117,11 +117,18 @@ async function buildPage(data: PageData): Promise<string> {
     if (!page.includes(tag)) throw Error(`index.html has no ${tag}`);
     page = page.replace(tag, () => replacement);
   };
-  const license = await Bun.file(`${example}/src/fonts/OFL-NectoMono.txt`).text();
-  const style = `<style>${await bundled(".css")}</style>`;
+  const fonts = ["Cinzel", "Enriqueta", "NectoMono"];
+  const licenses = await Promise.all(
+    fonts.map((font) => Bun.file(`${example}/src/fonts/OFL-${font}.txt`).text()),
+  );
+  // Bun 1.2 turns `U+3A-10FFFF` into `U3A-10FFFF`, which browsers ignore.
+  const css = (await bundled(".css")).replace(/unicode-range:[^;}]+/g, (range) =>
+    range.replace(/U(?!\+)/g, "U+"),
+  );
+  const style = `<style>${css}</style>`;
   replace(
     '<link rel="stylesheet" href="styles/index.css" />',
-    `<!-- Necto Mono\n${license}-->\n${style}`,
+    `<!-- Fonts\n${licenses.join("\n")}-->\n${style}`,
   );
   // A literal </script> would end the element early.
   const script = (await bundled(".js")).replaceAll("</script", "<\\/script");

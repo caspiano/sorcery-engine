@@ -1,8 +1,6 @@
 import { fold } from "../data/names";
-import { outcomeMechanic } from "../data/mechanics";
 import type { Ability, Card, Row, Term } from "../data/types";
-import { quote } from "../search/syntax";
-import { describeAbility, describeSeen, hookName, type SearchLink } from "../wording";
+import { describeAbility, hookName, type SearchLink } from "../wording";
 import { meta, rowOf } from "./catalogue";
 import { openCard } from "./card-dialog";
 import { button, create, plural } from "./dom";
@@ -94,7 +92,7 @@ export function createCardText(row: Row): HTMLElement[] {
   const reason = state.ranking?.cards.get(row.card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
   rules.append(createFitNote(row.card));
-  if (row.abilities[0].hook === "-" && !meta.boards) return [rules];
+  if (row.abilities[0].hook === "-") return [rules];
   return [rules, createAbilities(row)];
 }
 
@@ -145,7 +143,7 @@ function createTile(card: Card) {
   else if (card.cost != null) fact = `${card.cost} mana`;
   const line = create("div", null, "line");
   line.append(create("small", fact), createStepper(card));
-  const tile = create("article", null, "tile");
+  const tile = create("article", null, card.type === "Site" ? "tile site" : "tile");
   tile.append(open, line);
   const reason = state.ranking?.cards.get(card.name)?.reason;
   if (reason) tile.append(create("small", reason));
@@ -187,12 +185,11 @@ function createAbilityRow(row: Row) {
 
 // What the engine says
 
-function createAbilities({ card, abilities }: Row) {
+function createAbilities({ abilities }: Row) {
   const section = create("section", null, "what");
   section.append(
     create("h3", "What it does"),
     ...abilities.filter(({ hook }) => hook !== "-").map(createAbilityPanel),
-    ...(meta.boards ? [createSeenPanel(card)] : []),
   );
   return section;
 }
@@ -297,32 +294,4 @@ function createRawTerm(term: Term): HTMLElement[] {
     ...term.condition,
   ].filter(Boolean);
   return more.length ? [line, create("small", more.join(" · "))] : [line];
-}
-
-/** What happened when the engine played the card on random boards, beside the same boards without it. */
-function createSeenPanel(card: Card) {
-  const title = create("div", null, "line");
-  title.append(create("b", "Seen in test games"), create("small", `${meta.boards} random boards`));
-  const panel = create("div", null, "ability seen");
-  panel.append(title);
-
-  const outcomes = describeSeen(card.seen);
-  for (const { what, kind, label, who, when } of outcomes) {
-    const mechanic = outcomeMechanic(what, kind);
-    const query = mechanic && `does:${quote(mechanic)}`;
-    const line = create("div", null, "does");
-    line.append(
-      query
-        ? searchButton({ text: label, query }, "Find other cards that do this")
-        : create("span", label),
-      create("span", who),
-      create("small", when),
-    );
-    panel.append(line);
-  }
-  if (!outcomes.length) {
-    const text = "Nothing changed. The card may need a set-up the random boards did not have.";
-    panel.append(create("small", text));
-  }
-  return panel;
 }

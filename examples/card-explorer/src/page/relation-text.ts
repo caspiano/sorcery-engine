@@ -16,7 +16,7 @@ export const relationTabs = Object.entries(relationNames)
 export const relationHelp: Record<string, string> = {
   with: "Cards players run alongside this one more often than comparable lists do. Popular together does not mean strong.",
   counters:
-    "From test games in which the engine played every card against this one. Cards that stop what it does come first, then clean removal, then cards that need a set-up or only slow it down. Popular cards lead each group.",
+    "Cards that stop what it does come first, then clean removal, then cards that need a set-up or only slow it down. Popular cards lead each group.",
   similar: "Shared engine effects and mechanics. Targets, timing and direction can differ.",
   purpose:
     "Cards that do the same things, closest in cost and size first. Compares what each card does in the engine.",

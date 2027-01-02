@@ -78,42 +78,44 @@
         </nav>
 
         <section id="results">
-          <div class="line">
-            <h2 id="count" aria-live="polite"></h2>
-            <div id="err" role="alert"></div>
-            <nav class="actions bar">
-              <span id="mode" role="group" aria-label="View">
-                <button data-view="cards">List</button>
-                <button data-view="images">Images</button>
-                <button data-view="abilities">Abilities</button>
-              </span>
-              <label>
-                Group by
-                <select id="group" data-searchable>
-                  <option value="">None</option>
-                </select>
-              </label>
-              <label>
-                Sort
-                <select id="sort">
-                  <option value="match" hidden>Best match</option>
-                  <option value="together" hidden>Players together ↓</option>
-                  <option value="fit" hidden>Fits the deck ↓</option>
-                  <option value="name">Name</option>
-                  <option value="cost">Cost ↑</option>
-                  <option value="power">Power ↓</option>
-                  <option value="attack">Attack power ↓</option>
-                  <option value="defense">Defense power ↓</option>
-                  <option value="owned">Owned ↓</option>
-                </select>
-              </label>
-              <button id="export">Save JSON</button>
-            </nav>
+          <div id="controls">
+            <div class="line">
+              <h2 id="count" aria-live="polite"></h2>
+              <div id="err" role="alert"></div>
+              <nav class="actions bar">
+                <span id="mode" role="group" aria-label="View">
+                  <button data-view="cards">List</button>
+                  <button data-view="images">Images</button>
+                  <button data-view="abilities">Abilities</button>
+                </span>
+                <label>
+                  Group by
+                  <select id="group" data-searchable>
+                    <option value="">None</option>
+                  </select>
+                </label>
+                <label>
+                  Sort
+                  <select id="sort">
+                    <option value="match" hidden>Best match</option>
+                    <option value="together" hidden>Players together ↓</option>
+                    <option value="fit" hidden>Fits the deck ↓</option>
+                    <option value="name">Name</option>
+                    <option value="cost">Cost ↑</option>
+                    <option value="power">Power ↓</option>
+                    <option value="attack">Attack power ↓</option>
+                    <option value="defense">Defense power ↓</option>
+                    <option value="owned">Owned ↓</option>
+                  </select>
+                </label>
+                <button id="export">Save JSON</button>
+              </nav>
+            </div>
+            <div class="actions" id="activeFilters"></div>
+            <nav class="actions" id="quick" aria-label="Quick filters"></nav>
           </div>
           <small id="viewHelp"></small>
-          <div class="actions" id="activeFilters"></div>
           <div id="ranking" hidden></div>
-          <nav class="actions" id="quick" aria-label="Quick filters"></nav>
           <div class="actions" id="manaNote" hidden>
             <small>
               The “All reads” filter includes casting costs. Other reads can include activation
@@ -124,7 +126,6 @@
           </div>
           <small id="groupNote"></small>
           <div id="rows"></div>
-          <button id="more">Show more</button>
         </section>
       </div>
 

@@ -1,3 +1,27 @@
+/* Sits right below the search, which is as tall as the offset. */
+#controls {
+  position: sticky;
+  top: 58px;
+  z-index: 4;
+  padding-bottom: 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+/* One line, to leave the height to the results. The rest scrolls into view from the side. */
+#quick {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+#quick > :last-child {
+  margin-right: 40px;
+}
+#quick > * {
+  flex: none;
+}
 #count {
   margin: 0;
   font-size: 19px;
@@ -50,7 +74,13 @@
   display: none;
 }
 #rows {
-  margin-top: 10px;
+  margin-top: 0;
+}
+#rows.gallery {
+  margin-top: 12px;
+}
+#rows > article:first-child {
+  border: 0;
 }
 
 /* Why these results, while a related card or an idea ranks them */
@@ -80,8 +110,10 @@
   margin-top: 6px;
 }
 
-/* A card in the list */
+/* A card in the list. The browser skips the work for rows that are out of view. */
 article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
   padding: 9px 0;
   border-top: 1px solid var(--hair);
 }
@@ -109,6 +141,10 @@ article:hover {
 }
 .name {
   font-size: 15px;
+}
+.name .open {
+  font-family: var(--title);
+  font-weight: 500;
 }
 .badge,
 .name small {
@@ -159,13 +195,25 @@ article:hover {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: left;
+}
+/* Sites lie on their side. Across two columns they are about as tall as the other cards. */
+.site {
+  grid-column: span 2;
+}
+.site > .face,
+.site > .open > .face {
+  aspect-ratio: 348 / 235;
+  background: none;
 }
 #rows.gallery {
   display: grid;
+  grid-auto-flow: dense;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 16px 12px;
 }
 .tile {
+  contain-intrinsic-size: auto 270px;
   padding: 0;
   border: 0;
 }
@@ -206,6 +254,12 @@ article:hover {
   margin-block: 6px;
 }
 
+/* Here the buttons for the other columns are between the search and the controls. */
+@media (max-width: 1000px) {
+  #controls {
+    position: static;
+  }
+}
 @media (max-width: 760px) {
   .bar {
     display: contents;

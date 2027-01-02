@@ -82,14 +82,31 @@
 }
 
 /* The shape of the results, by the fields somebody chose */
+#profile,
+#deckCurve {
+  font-family: var(--mono);
+}
 #profile {
   min-height: 84px;
 }
 #profile span {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Columns are as wide as their names, where they have names. */
+.curve.names button {
+  flex: 1 1 auto;
+  max-width: none;
+}
+.grid.names {
+  grid-template-columns: max-content repeat(var(--columns), auto);
+}
+.grid.upright {
+  grid-template-columns: max-content repeat(var(--columns), minmax(0, 1fr));
+}
+.grid.upright > span:not(.side) {
+  justify-self: center;
+  writing-mode: vertical-rl;
 }
 .grid {
   display: grid;
@@ -101,7 +118,6 @@
   text-align: center;
 }
 .grid .side {
-  max-width: 64px;
   padding-right: 4px;
   text-align: right;
 }

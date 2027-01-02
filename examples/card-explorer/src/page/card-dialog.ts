@@ -39,6 +39,7 @@ export function openCard(row: Row, from: Row[] = []) {
   const text = create("div");
   text.append(...createCardText(whole), createRelatedPanel(card, followTo));
   const body = byId("zoomBody");
+  body.classList.toggle("site", card.type === "Site");
   body.replaceChildren(card.art ? createPicture(card) : create("div", card.name, "face"), text);
 
   const back = byId("zoomBack");

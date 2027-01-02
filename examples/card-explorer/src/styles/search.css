@@ -26,6 +26,7 @@
   color: var(--accent);
 }
 #q {
+  font-family: var(--mono);
   min-height: 42px;
   padding-right: 76px;
   font-size: 15px;

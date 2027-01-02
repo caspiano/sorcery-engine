@@ -1,5 +1,22 @@
+/*
+ * The fonts of sorcerytcg.com, and one with equal widths. Their licences are in src/fonts. The digits
+ * come from the last: in the first two a 1 looks like an I, and a 0 like an o.
+ */
 @font-face {
-  /* See src/fonts/OFL-NectoMono.txt for the licence. */
+  font-family: "Cinzel";
+  src: url("../fonts/Cinzel.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400 700;
+  unicode-range: U+0-2F, U+3A-10FFFF;
+}
+@font-face {
+  font-family: "Enriqueta";
+  src: url("../fonts/Enriqueta.woff2") format("woff2");
+  font-display: swap;
+  size-adjust: 110%;
+  unicode-range: U+0-2F, U+3A-10FFFF;
+}
+@font-face {
   font-family: "Necto Mono";
   src: url("../fonts/NectoMono-Regular.woff2") format("woff2");
   font-display: swap;
@@ -24,5 +41,8 @@
   --bar: #206deb;
   --link: #7fb0ff;
   --shadow: 0 6px 18px #000c;
-  --body: "Necto Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --title: "Cinzel", "Necto Mono", serif;
+  --body: "Enriqueta", "Necto Mono", serif;
+  /* For what has to line up, and for what somebody types */
+  --mono: "Necto Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }

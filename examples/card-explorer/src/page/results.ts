@@ -20,14 +20,10 @@ import {
 } from "./state";
 
 const list = byId("rows");
-const moreButton = byId("more");
 const sortMenu = byId<HTMLSelectElement>("sort");
 const groupMenu = byId<HTMLSelectElement>("group");
 
-let shown = 0;
-
 export function setUpResults() {
-  moreButton.onclick = showMore;
   byId("export").onclick = saveAsJson;
 }
 
@@ -66,20 +62,26 @@ export function renderResults(hasError: boolean) {
   byId("groupNote").textContent = "";
   list.className = state.view === "images" && !grouped ? "gallery" : "";
   list.replaceChildren();
-  shown = 0;
-  if (grouped) {
-    moreButton.hidden = true;
-    showGroups(grouped);
-  } else showMore();
+  if (grouped) showGroups(grouped);
+  else fill(list, matches);
   if (!matches.length && !hasError) list.append(createNothingFound());
 }
 
-function showMore() {
-  const page = state.view === "images" ? 60 : 35;
-  const rows = state.matches.slice(shown, shown + page);
-  list.append(...rows.map(createResult));
-  shown += rows.length;
-  moreButton.hidden = shown >= state.matches.length;
+/** Safari has no idle callbacks. */
+const whenIdle = window.requestIdleCallback ?? ((callback: () => void) => setTimeout(callback, 16));
+const pending = new WeakMap<HTMLElement, Row[]>();
+
+/** Shows the first screen at once and adds the rest while the browser has nothing else to do. */
+function fill(target: HTMLElement, rows: Row[]) {
+  pending.set(target, rows);
+  const add = (from: number, count: number) => {
+    // A new search can come before the last one is complete.
+    if (pending.get(target) !== rows) return;
+    target.append(...rows.slice(from, from + count).map(createResult));
+    const next = from + count;
+    if (next < rows.length) whenIdle(() => add(next, 50));
+  };
+  add(0, 30);
 }
 
 // Groups
@@ -116,21 +118,13 @@ function createGroup(field: string, value: string | null, rows: Row[]) {
 
   return createDetails(summary, "group", () => {
     const content = create("div");
-    let shownInGroup = 0;
-    const showNext = () => {
-      const next = rows.slice(shownInGroup, shownInGroup + 25);
-      content.append(...next.map(createResult));
-      shownInGroup += next.length;
-      more.hidden = shownInGroup >= rows.length;
-    };
-    const more = button("Show more", showNext);
-    showNext();
-    if (value == null) return [content, more];
+    fill(content, rows);
+    if (value == null) return [content];
     const filter = button("Filter to this group", () => {
       setSelect("group", "");
       narrowBy(`${field}=${JSON.stringify(value)}`);
     });
-    return [filter, content, more];
+    return [filter, content];
   });
 }
 

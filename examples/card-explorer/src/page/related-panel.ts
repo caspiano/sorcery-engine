@@ -102,7 +102,7 @@ function introduction(card: Card, fromOtherElement: boolean, hasResults: boolean
 function nothingFoundText(card: Card, hidden: number): string {
   if (hidden) return `You own none of the ${hidden} matches`;
   if (chosen.relation === "with") return noPartnersText(card.name) || "No matches";
-  if (chosen.relation === "counters") return "No card answered it in the test games";
+  if (chosen.relation === "counters") return "No card is known to answer it";
   return chosen.relation === "purpose" ? "No other card comes close" : "No matches";
 }
 
@@ -213,6 +213,7 @@ function createStrip(found: Found[], openRelated: (name: string) => void) {
       chosen.relation === "with" ? `${rate}% of lists, ${usual}% without${owned}` : reason;
     const open = button("", () => openRelated(name));
     open.className = "open";
+    if (card.type === "Site") open.classList.add("site");
     open.append(createFace(card), create("span", name), create("small", text));
     strip.append(open);
   }

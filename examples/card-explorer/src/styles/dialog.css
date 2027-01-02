@@ -67,6 +67,9 @@
   scrollbar-width: thin;
   scrollbar-color: var(--edge) transparent;
 }
+#zoomBody.site {
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+}
 #zoomBody > img,
 #zoomBody > .face {
   position: sticky;
@@ -103,6 +106,7 @@
 /* Related cards */
 #related .strip {
   display: grid;
+  grid-auto-flow: dense;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   align-items: start;
   gap: 12px;
@@ -135,7 +139,8 @@
   #zoomClose {
     margin-left: auto;
   }
-  #zoomBody {
+  #zoomBody,
+  #zoomBody.site {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     padding: 0 12px;
@@ -145,6 +150,9 @@
     position: static;
     width: 200px;
     margin: 12px auto 0;
+  }
+  #zoomBody.site > img {
+    width: 280px;
   }
   /* Too many buttons to keep in view on a phone */
   #related .relations {

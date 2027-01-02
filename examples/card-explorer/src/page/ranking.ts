@@ -166,7 +166,7 @@ function sourceText(ranking: Ranking, forDeck: boolean): string {
 
 function counterSource({ name }: Ranking, forDeck: boolean): string {
   if (forDeck) {
-    return "Cards that answer the most of your deck, from test games against each of its cards.";
+    return "Cards that answer the most of your deck.";
   }
   if (!name || cardOf(name).type !== "Avatar" || !related.matchups) return answerHelp(name ?? "");
   const { rows, games, until } = related.matchups;
@@ -177,6 +177,6 @@ function counterSource({ name }: Ranking, forDeck: boolean): string {
   return (
     `${record}, from ${games.toLocaleString()} recorded games to ${until}. ` +
     `${hasRivals ? "Then the" : "These are"} cards that answer the most of what its decks usually ` +
-    "play, from test games against each of them."
+    "play."
   );
 }

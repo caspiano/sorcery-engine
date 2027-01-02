@@ -61,6 +61,7 @@ export function renderProfile() {
   const placed = rows.filter((row) => valuesOf(row, x).length && (!y || valuesOf(row, y).length));
   const chart = byId("profile");
   chart.className = y ? "grid" : "curve";
+  chart.classList.toggle("names", !numericFields.has(x));
   chart.replaceChildren(...(y ? createGrid(placed, x, y) : createBars(placed, x)));
 
   const left = rows.length - placed.length;
@@ -111,6 +112,9 @@ function createBars(rows: Row[], x: string): HTMLElement[] {
 
 // Grid
 
+/** How many letters fit beside each other, with the gaps between the names. */
+const lettersAcross = 34;
+
 function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
   if (!rows.length) return [];
   const columns = axisOf(rows, x);
@@ -129,7 +133,12 @@ function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
     }
   }
   const most = Math.max(...counts.values());
-  byId("profile").style.setProperty("--columns", String(columns.length));
+  const chart = byId("profile");
+  chart.style.setProperty("--columns", String(columns.length));
+  // Names across that need more room than there is are turned upright.
+  const longest = Math.max(...lines.map((value) => valueName(y, value).length));
+  const letters = columns.reduce((sum, value) => sum + valueName(x, value).length, longest);
+  chart.classList.toggle("upright", !numericFields.has(x) && letters > lettersAcross);
   return [
     ...lines.flatMap((yValue) => [
       create("span", valueName(y, yValue), "side"),

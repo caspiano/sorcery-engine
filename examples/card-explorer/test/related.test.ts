@@ -247,7 +247,7 @@ test("what only follows from the rules says so, and is never the whole case for 
       if (!stop.untested) confirmed.set(key, (confirmed.get(key) ?? 0) + 1);
       else {
         untested.push(key);
-        assert.match(stop.reason, /By the rules, not seen in the test games\.$/);
+        assert.match(stop.reason, /By the rules\.$/);
       }
     }
   }

@@ -72,11 +72,13 @@ aside {
   color: var(--bad);
 }
 
-/* The search stays in view, so a focused row stops clear of it. */
-#results,
+/* The search and the controls stay in view, so a focused row stops clear of them. */
+#results {
+  scroll-margin-top: 58px;
+}
 #rows button,
 #rows summary {
-  scroll-margin: 70px 0 20px;
+  scroll-margin: 170px 0 20px;
 }
 
 #panels {

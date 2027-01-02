@@ -18,7 +18,8 @@ body {
 h2,
 h3 {
   margin: 0;
-  font-weight: 400;
+  font-family: var(--title);
+  font-weight: 500;
 }
 h2 {
   margin: 12px 0 6px;
@@ -37,7 +38,7 @@ small {
   color: var(--muted);
 }
 code {
-  font: inherit;
+  font-family: var(--mono);
   color: var(--accent);
   overflow-wrap: anywhere;
 }
@@ -52,7 +53,7 @@ kbd {
   border-bottom-width: 3px;
   border-radius: 4px;
   color: var(--ink);
-  font: 11px/1 var(--body);
+  font: 11px/1 var(--mono);
 }
 
 button,
