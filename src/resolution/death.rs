@@ -1012,6 +1012,7 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
                 flow.checkpoint(state);
                 flow.begin_local_callback(state);
                 effect.resolve::<TRACE, R>(state, registry, trace);
+                crate::ecs::site_genesis::SiteGenesis::resolve_among_deaths::<TRACE, R>(state, registry, trace);
                 flow.end_local_callback(state);
                 if state.phase == Phase::Over { continue; }
                 if let Some(window) = Window::pending(state) {

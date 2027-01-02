@@ -718,7 +718,14 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 choice.respond(state, player, action)?;
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
-            Site(_) => crate::ecs::site_genesis::SiteGenesis::respond(state, player, action)?,
+            Site(_) => {
+                use crate::ecs::site_genesis::SiteGenesis;
+                SiteGenesis::respond(state, player, action)?;
+                if state.death_flow.is_some() {
+                    SiteGenesis::resolve_among_deaths::<TRACE, R>(state, registry, trace);
+                    crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
+                }
+            }
             River(_) => return crate::sites::river_genesis::respond(state, reply).map_err(ActionError::InvalidChoice),
             Trap(_) => return crate::traps::reactivation::respond(state, reply).map_err(ActionError::InvalidChoice),
             Terraform(_) => return crate::catalog::terraform::respond(state, reply).map_err(ActionError::InvalidChoice),

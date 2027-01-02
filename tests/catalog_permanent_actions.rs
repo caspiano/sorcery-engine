@@ -427,6 +427,28 @@ fn geistwood_makes_a_dying_minions_genesis_a_deathrite() {
     assert!(state.players[0].cemetery.contains(&card("Apprentice Wizard")));
 }
 
+/// FAQ, The Geistwood: "all Deathrites will resolve before cards are moved to the cemetery." So Atlas Wanderers are still
+/// at the site, and swap it, before they leave.
+#[test]
+fn atlas_wanderers_swap_the_geistwood_as_they_die() {
+    let mut state = realm(0);
+    state.sites[6] = Some(Site::played(card("The Geistwood"), 0, 6));
+    state.sites[7] = Some(Site::played(card("Spire"), 0, 7));
+    let wanderers = put(&mut state, "Atlas Wanderers", 0, 6, Region::Surface);
+    let passenger = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+    kill(&mut state, wanderers);
+    let swap = Action::ChooseSiteGenesisTarget { source_sq: 6, target_sq: 7 };
+    assert!(actions(&state, 0).contains(&swap), "{:?}", actions(&state, 0));
+    assert!(state.unit_index(wanderers).is_some(), "they are dying, not gone");
+    act(&mut state, 0, swap);
+    let names = [6, 7].map(|sq: usize| state.sites[sq].unwrap().card.def().name);
+    assert_eq!(names, ["Spire", "The Geistwood"]);
+    assert_eq!(unit(&state, passenger).sq, 7);
+    assert!(state.unit_index(wanderers).is_none() && state.players[0].cemetery.contains(&card("Atlas Wanderers")));
+    assert!(!state.has_unfinished_work());
+    assert!(actions(&state, 0).contains(&Action::EndTurn));
+}
+
 #[test]
 fn geistwood_does_nothing_for_other_sites_vanilla_minions_or_a_silenced_site() {
     let mut state = realm(0);

@@ -406,6 +406,15 @@ impl SiteGenesis {
         self.checkpoint(state);
     }
 
+    /// Go on while units die. The Geistwood makes a Genesis a Deathrite, so it resolves before the dead leave.
+    pub(crate) fn resolve_among_deaths<const TRACE: bool, R: ScriptRegistry>(
+        state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        if let Some(genesis) = state.site_genesis.take() {
+            genesis.advance::<TRACE, R>(state, registry, trace);
+        }
+    }
+
     /// Returns whether the batch has finished and the site play may continue.
     pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
         mut self: Box<Self>,

@@ -12,8 +12,9 @@ mod interactions;
 mod rules;
 mod table;
 
-use sorcery_engine::cards::card_by_name;
+use sorcery_engine::cards::{CardId, CardType, card_by_name};
 use sorcery_engine::engine::Picks;
+use sorcery_engine::generated_cards::CARD_COUNT;
 use table::{Piece, Property, Scenario, Verdict, piece};
 
 /// Run each rule on the full catalogue and on every regression board below.
@@ -83,6 +84,7 @@ fn mended_boards_stay_mended() {
         vec![dying(piece("Midnight Rogue", 0, 13)), piece("Kor Crematory", 1, 7), dying(piece("Granary Rats", 0, 11))],
         vec![piece("Hillock Basilisk", 0, 6), piece("Hounds of Ondaros", 0, 6), piece("The Void", 0, 6)],
         vec![piece("Bodach Bogeyman", 0, 7), carried(piece("Sir Balin", 1, 7)), piece("King of the Realm", 0, 12)],
+        vec![dying(piece("Atlas Wanderers", 0, 12)), piece("The Geistwood", 0, 12)],
         vec![piece("Saracen Raiders", 0, 7), carried(piece("Flaming Sword", 0, 7)), piece("Bosk Troll", 1, 7)],
         vec![piece("Giant Killer", 0, 12), carried(piece("Holy Water", 0, 13)), piece("Holy Warrior", 1, 11), piece("Kettletop Leprechaun", 1, 11)],
         vec![piece("Aethermoeba", 0, 6), carried(piece("War Horse", 0, 7))],
@@ -170,6 +172,27 @@ fn a_genesis_inside_a_genesis_leaves_nothing_unfinished() {
             rules::nothing_is_unfinished_when_the_turn_may_end(&game).unwrap_or_else(|error| panic!("{error}\n{}", game.describe()));
         }
     }
+}
+
+/// The Geistwood: "Genesis abilities here are also Deathrite abilities." So every Genesis has to finish while its minion dies.
+#[test]
+fn every_minion_can_die_on_the_geistwood() {
+    let minions: Vec<_> = (0..CARD_COUNT as u16).map(CardId).filter(|card| card.def().card_type == CardType::Minion).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let broken = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| for share in minions.chunks(minions.len().div_ceil(workers)) {
+        let broken = &broken;
+        scope.spawn(move || for card in share {
+            let name = card.def().name;
+            let pieces = vec![Piece { dying: true, ..piece(name, 0, 12) }, piece("The Geistwood", 0, 12), piece("Bosk Troll", 1, 12)];
+            let game = Scenario { choices: vec![0, 101, 202, 303, 404], ..Scenario::plain(pieces) };
+            if let Err(error) = rules::nothing_is_unfinished_when_the_turn_may_end(&game) {
+                broken.lock().unwrap().push(format!("{name}: {error}"));
+            }
+        });
+    });
+    let broken = broken.into_inner().unwrap();
+    assert!(broken.is_empty(), "{broken:#?}");
 }
 
 /// He holds the Skull underwater at 17. Then the Rats step there, and the site stops being water.
