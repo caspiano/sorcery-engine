@@ -702,6 +702,8 @@ pub enum Action {
     CastAura { hand_idx: u8, anchor_sq: u8 },
     CastBorderAura { hand_idx: u8, border: Border },
     ActivateAbility { source_id: u16, ability: Activation },
+    /// The source has two abilities that read the same as actions. This one is from `card`.
+    ActivateGranted { source_id: u16, card: CardId, ability: Activation },
     /// Begin selecting physical offerings for a copied spell. The source defines the cost.
     CopyFromCemetery { source_id: u16 },
     CastBuriedMagic { owner: PlayerId, cemetery_idx: usize, card: CardId, origin: Option<Loc>, target: CastTarget },

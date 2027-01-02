@@ -75,7 +75,9 @@ pub(crate) fn actors(state: &GameState, player: PlayerId, action: Action) -> Act
     }
     let avatar = || Actors::units(state.avatar_of(player).map(|avatar| avatar.id));
     match action {
-        Action::ActivateAbility { source_id, ability } => activators(state, player, source_id, ability),
+        Action::ActivateAbility { source_id, ability } | Action::ActivateGranted { source_id, ability, .. } => {
+            activators(state, player, source_id, ability)
+        }
         // "Tap → Play or draw a site" belongs to the Avatar, whatever it does with the site.
         Action::AvatarDrawSite
         | Action::AvatarPlaySite { .. }

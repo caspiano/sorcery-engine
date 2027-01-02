@@ -680,7 +680,7 @@ fn policy_for_seat(
             | Action::DeclineTrapReactivation => main || state.trap_reactivation.is_some(),
             // Every additional activation must declare its audience. The
             // resource seat owns the hand, cemetery and collection operands.
-            Action::ActivateAbility { ability, .. } => match ability {
+            Action::ActivateAbility { ability, .. } | Action::ActivateGranted { ability, .. } => match ability {
                 Activation::RevealAtlas | Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. } => {
                     (main || opening) && seat.revealed_atlas_top().is_some()
                 }

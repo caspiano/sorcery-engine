@@ -1092,6 +1092,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
 
     // Who uses the ability that this action names, with the text of the card that it's printed on.
     let lender = crate::abilities_layer::lender(state, player, action, registry);
+    let action = match action {
+        Action::ActivateGranted { source_id, ability, .. } if lender.is_some() => Action::activate(source_id, ability),
+        Action::ActivateGranted { .. } => return Err(ActionError::RuleViolation("illegal ability")),
+        action => action,
+    };
     let host = |state: &GameState, id| crate::abilities_layer::host(state, id, lender).ok_or("missing unit");
     let avatar = |state: &GameState| host(state, state.players[usize::from(player)].avatar_unit_id);
     if let Action::ActivateAbility { source_id, ability } = action

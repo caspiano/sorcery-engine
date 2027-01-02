@@ -336,6 +336,14 @@ pub(crate) fn host_of(state: &GameState, id: u16, card: CardId) -> Option<Unit> 
     has_source(state, &unit, card).then(|| borrowed_host(state, &unit, card))
 }
 
+/// Whether both cards let a minion play or draw a site in the same way, so that nobody has to choose between them.
+fn same_site_ability(action: Action, card: CardId, other: CardId) -> bool {
+    let rule = |card: CardId| (card.avatar_site_action(), crate::sites::play::earth_for_rubble(card));
+    matches!(action, Action::ActivateAbility { ability: Activation::PlayOrDrawSite, .. }) && rule(card) == rule(other)
+}
+
+/// The abilities that units borrow, each with the unit and the card that the ability is printed on. An action that fits
+/// another ability of the same unit too names its card.
 fn borrowed_actions<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R,
 ) -> Vec<(Action, u16, CardId)> {
@@ -349,15 +357,29 @@ fn borrowed_actions<R: ScriptRegistry>(
         let definitions = granted(state, unit);
         if definitions.is_empty() { continue; }
         offers(state, player, unit, registry, &mut own);
+        let first = out.len();
         for card in definitions {
             let host = borrowed_host(state, unit, card);
             offers(state, player, &host, registry, &mut choices);
             crate::resolution::target_priority::filter_as(state, player, &mut choices, Some((unit.id, card)));
             for &action in &choices {
-                if !own.contains(&action) && !out.iter().any(|(a, ..)| *a == action) {
+                if !out[first..].iter().any(|&(other, _, lender)| other == action && same_site_ability(action, card, lender)) {
                     out.push((action, unit.id, card));
                 }
             }
+        }
+        let found = out.split_off(first);
+        for &(action, id, card) in &found {
+            let named = match action {
+                Action::ActivateAbility { source_id, ability }
+                    if own.contains(&action) || found.iter().filter(|(other, ..)| *other == action).count() > 1 =>
+                {
+                    Action::ActivateGranted { source_id, card, ability }
+                }
+                _ if own.contains(&action) => continue,
+                _ => action,
+            };
+            out.push((named, id, card));
         }
     }
     out

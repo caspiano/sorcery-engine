@@ -1075,8 +1075,10 @@ fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
             unit_mut(&mut state, av).tapped = true;
             let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
             unit_mut(&mut state, vivien).entered_turn = if entered { state.turn } else { 0 };
+            // An Avatar of Fire and the enemy Sorcerer both tap without a target, so she names the card.
             let found = actions(&state, 0).iter().any(|action| matches!(action,
-                Action::ActivateAbility { source_id, ability: Activation::Printed { slot: 0, .. } } if *source_id == vivien));
+                Action::ActivateAbility { source_id, ability: Activation::Printed { slot: 0, .. } }
+                | Action::ActivateGranted { source_id, ability: Activation::Printed { slot: 0, .. }, .. } if *source_id == vivien));
             assert_eq!(found, offered, "{name}, entered this turn: {entered}");
         }
     }

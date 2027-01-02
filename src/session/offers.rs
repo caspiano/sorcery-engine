@@ -138,8 +138,11 @@ fn atlas_source(state: &GameState, player: u8, action: Action) -> Option<u16> {
         Action::AvatarPlayAtlasSite { .. }
         | Action::PlaySiteCopy { hand_idx: None, .. }
         | Action::PullApart { source: PullApartSource::Site { hand_idx: None, .. }, .. } => Some(state.avatar_of(player)?.id),
-        Action::ActivateAbility { source_id, ability: Activation::RevealAtlas } => Some(source_id),
-        Action::ActivateAbility { source_id, ability: Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. } } if !state.has_pending_response() => Some(source_id),
+        Action::ActivateAbility { source_id, ability } | Action::ActivateGranted { source_id, ability, .. } => match ability {
+            Activation::RevealAtlas => Some(source_id),
+            Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. } if !state.has_pending_response() => Some(source_id),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -521,6 +524,7 @@ fn action_source(action: Action, seat: Player) -> ChoiceSource {
         | Action::MoveAndAttack { attacker_id, .. }
         | Action::ChooseMoveAttack { attacker_id, .. } => unit(attacker_id),
         Action::ActivateAbility { source_id, .. }
+        | Action::ActivateGranted { source_id, .. }
         | Action::CopyFromCemetery { source_id }
         | Action::Pursue { source_id, .. }
         | Action::Constrict { source_id, .. } => unit(source_id),

@@ -45,7 +45,7 @@ fn busy_realm() -> GameState {
 fn ability(state: &GameState, host: u16, action: &Action) -> Option<String> {
     let used = |ability: Activation| Some(format!("{ability:?}"));
     match *action {
-        Action::ActivateAbility { source_id, ability } if source_id == host => used(ability),
+        Action::ActivateAbility { source_id, ability } | Action::ActivateGranted { source_id, ability, .. } if source_id == host => used(ability),
         Action::CopyFromCemetery { source_id } if source_id == host => Some("copy from the cemetery".to_owned()),
         Action::SummonEvil { source_id, hand_idx, dest } if source_id == host => Some(format!("summon {hand_idx} at {dest:?}")),
         _ if avatar(state, 0) != host => None,
@@ -233,6 +233,18 @@ fn vivien_makes_rubble_next_to_her_avatar_and_replaces_rubble_next_to_herself() 
     use_ability(&mut state, vivien, Activation::PlayAtlas { sq: 12, copy_from: None });
     assert_eq!(state.sites[12].unwrap().card, card("Valley"));
     assert_eq!((unit(&state, vivien).sq, tapped(&state, vivien)), (7, true), "only a Pathfinder moves there");
+
+    for (name, rubble) in [("Valley", true), ("Spire", false)] {
+        let (mut state, vivien) = vivien_against("Geomancer");
+        void(&mut state, &[3, 8, 13]);
+        hold(&mut state, 0, name);
+        act(&mut state, 0, Action::ActivateGranted { source_id: vivien, card: card("Geomancer"), ability: Activation::PlayOrDrawSite });
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 13 });
+        assert!(!state.has_pending_response());
+        let is_rubble = |sq: usize| state.sites[sq].is_some_and(|site| site.is_rubble);
+        assert_eq!((is_rubble(3), is_rubble(8)), (rubble, false), "{name}");
+        assert!(tapped(&state, vivien) && !tapped(&state, avatar(&state, 0)));
+    }
 }
 
 /// Avatar of Air: "Once on your turn, if you occupy an Air site, you may fly a unit atop it to a nearby site."
@@ -488,4 +500,73 @@ fn a_unit_provides_the_mana_of_a_card_whose_abilities_it_has() {
     assert_eq!(state.available_mana(0), before + 1);
     unit_mut(&mut state, soldier).silenced = true;
     assert_eq!(state.available_mana(0), before);
+}
+
+// --- Abilities that read the same as actions ---
+
+/// The card that each way to use this ability names, in the order they are offered. None is the plain action.
+fn named(state: &GameState, host: u16, ability: Activation) -> Vec<Option<CardId>> {
+    offers(state, 0).into_iter().filter_map(|action| match action {
+        Action::ActivateAbility { source_id, ability: offered } if (source_id, offered) == (host, ability) => Some(None),
+        Action::ActivateGranted { source_id, card, ability: offered } if (source_id, offered) == (host, ability) => Some(Some(card)),
+        _ => None,
+    }).collect()
+}
+
+/// Avatar of Water and Waveshaper both tap to flood a site. Only Waveshaper taps the minions there, and only it reaches
+/// diagonally.
+#[test]
+fn vivien_picks_the_avatar_whose_flood_she_uses() {
+    let (mut state, vivien) = vivien_against("Waveshaper");
+    let me = avatar(&state, 0);
+    unit_mut(&mut state, me).card = card("Avatar of Water");
+    unit_mut(&mut state, me).sq = 5;
+    let soldier = put(&mut state, "Foot Soldier", 1, at(10, Surface));
+    let flood = |sq| Activation::Printed { slot: 0, target_sq: Some(sq), target_unit: None };
+    let both = [card("Avatar of Water"), card("Waveshaper")];
+    let offered = named(&state, vivien, flood(10));
+    assert_eq!((offered.len(), both.iter().all(|&source| offered.contains(&Some(source)))), (2, true), "{offered:?}");
+    assert_eq!(named(&state, vivien, flood(11)), [None], "only Waveshaper's reaches there");
+    for (source, taps) in both.into_iter().zip([false, true]) {
+        let mut state = state.clone();
+        act(&mut state, 0, Action::ActivateGranted { source_id: vivien, card: source, ability: flood(10) });
+        assert_eq!((tapped(&state, vivien), tapped(&state, soldier)), (true, taps), "{}", source.def().name);
+    }
+    let plain = apply_action_with::<false, _>(
+        &mut state.clone(), 0, Action::activate(vivien, flood(10)), &StaticScriptRegistry::build(), &mut vec![],
+    );
+    assert!(plain.is_err(), "the plain action doesn't say which");
+    let other = Action::ActivateGranted { source_id: vivien, card: card("Sparkmage"), ability: flood(10) };
+    assert!(apply_action_with::<false, _>(&mut state, 0, other, &StaticScriptRegistry::build(), &mut vec![]).is_err());
+}
+
+/// Her own ability stays the plain action, and the borrowed one names its card.
+#[test]
+fn a_minion_keeps_its_own_ability_beside_a_borrowed_one_with_the_same_choice() {
+    let mut state = realm_for("Sorcerer", "Sorcerer");
+    let overseer = put(&mut state, "Cranky Overseer", 0, at(7, Surface));
+    put(&mut state, "Foot Soldier", 0, at(8, Surface));
+    let own = abilities(&state, overseer);
+    assert!(!own.is_empty());
+    grant_abilities(&mut state, overseer, card("Doctor Demetrius"), GrantDuration::ThisTurn);
+    let mut doctor = realm_for("Sorcerer", "Sorcerer");
+    let demetrius = put(&mut doctor, "Doctor Demetrius", 0, at(7, Surface));
+    put(&mut doctor, "Foot Soldier", 0, at(8, Surface));
+    assert_eq!(demetrius, overseer);
+    for ability in abilities(&doctor, demetrius) {
+        let expected = if own.contains(&ability) { vec![None, Some(card("Doctor Demetrius"))] } else { vec![None] };
+        assert_eq!(named(&state, overseer, ability), expected, "{ability:?}");
+    }
+}
+
+/// Most Avatars play or draw a site in the same way, so Vivien has one such action. Geomancer's also makes Rubble.
+#[test]
+fn vivien_picks_a_site_ability_only_if_they_differ() {
+    for (enemy, expected) in [("Sorcerer", vec![None]), ("Sparkmage", vec![None]), ("Geomancer", vec![Some("Geomancer"), Some("Sorcerer")])] {
+        let (state, vivien) = vivien_against(enemy);
+        let mut cards = named(&state, vivien, Activation::PlayOrDrawSite).into_iter()
+            .map(|card| card.map(|card| card.def().name)).collect::<Vec<_>>();
+        cards.sort_unstable();
+        assert_eq!(cards, expected, "{enemy}");
+    }
 }

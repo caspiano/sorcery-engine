@@ -18,6 +18,10 @@ const ORIGIN: Loc = Loc { sq: 0, region: Region::Surface };
 /// Split a choice into everything except its targets, and the targets.
 fn binding(mut action: Action) -> Option<(Action, Targets)> {
     use Action::*;
+    if let ActivateGranted { source_id, card, ability } = action {
+        let (ActivateAbility { ability, .. }, targets) = binding(Action::activate(source_id, ability))? else { return None };
+        return Some((ActivateGranted { source_id, card, ability }, targets));
+    }
     let one: Target = match &mut action {
         CastMagic { target_sq, target_unit, .. }
         | SpringTrap { target_sq, target_unit, .. }
@@ -94,6 +98,7 @@ fn targets(s: &GameState, player: PlayerId, action: Action, borrowed: Option<(u1
             .map(|(_, card)| card)
             .or_else(|| unit_card(s, source_id))
             .or_else(|| s.artifacts.iter().find(|a| a.id == source_id).map(|a| a.card)),
+        ActivateGranted { card, .. } => Some(card),
         OrderStartTargetedTrigger { source_id, .. } => unit_card(s, source_id),
         SpringTrap { sq, .. } | SpringTrapAt { sq, .. } | ActivateSite { sq, .. }
         | ChooseSiteGenesisTarget { source_sq: sq, .. } => s.sites.get(usize::from(sq)).copied().flatten()
