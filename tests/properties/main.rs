@@ -146,6 +146,32 @@ fn a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch() {
     rules::replaying_an_action_gives_the_same_game(&case).unwrap();
 }
 
+/// A Genesis that plays a site, whose Genesis summons a minion, whose Genesis asks for something. Random games seldom get
+/// that far, so play many short ones on boards where it is likely.
+#[test]
+fn a_genesis_inside_a_genesis_leaves_nothing_unfinished() {
+    let dying = |name, owner| Piece { dying: true, ..piece(name, owner, 11) };
+    let boards = [
+        (vec!["Landmass", "Boneyard"], vec![dying("Frost Elemental", 0)]),
+        (vec!["Landmass", "Boneyard"], vec![dying("Frost Elemental", 0), dying("Frost Elemental", 1)]),
+        (vec!["Reed Cord Measurer", "Boneyard", "Spire"], vec![dying("Reed Cord Measurer", 0)]),
+        (vec!["Raise Dead", "Imperial Road", "Spire"], vec![dying("Reed Cord Measurer", 0), piece("Boulevard of Bones", 0, 6)]),
+    ];
+    let mut random = 7u64;
+    for (hand, mut pieces) in boards {
+        pieces.push(piece("Bosk Troll", 1, 7));
+        for _ in 0..1_000 {
+            let choices = (0..6).map(|_| {
+                random = random.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(0x1405_7b7e_f767_814f);
+                (random >> 40) as u16
+            }).collect();
+            let hand = hand.iter().map(|name| card_by_name(name).expect(name)).collect();
+            let game = Scenario { hands: [hand, vec![]], voids: vec![1, 3], choices, ..Scenario::plain(pieces.clone()) };
+            rules::nothing_is_unfinished_when_the_turn_may_end(&game).unwrap_or_else(|error| panic!("{error}\n{}", game.describe()));
+        }
+    }
+}
+
 /// He holds the Skull underwater at 17. Then the Rats step there, and the site stops being water.
 #[test]
 fn what_yog_sothoth_holds_below_a_site_stays_with_him_when_it_dries() {
