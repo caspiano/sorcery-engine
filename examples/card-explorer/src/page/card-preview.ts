@@ -109,14 +109,29 @@ function show(element: HTMLElement) {
     box.hidden = true;
     return;
   }
-  box.replaceChildren(createFace(card));
+  const face = createFace(card);
+  box.replaceChildren(face);
   if (Number(copies) > 1) box.append(create("b", `×${copies}`));
-  box.classList.toggle("site", card.type === "Site");
   box.style.width = `${width}px`;
   box.dataset.card = preview;
   box.hidden = false;
 
-  const height = box.offsetHeight;
+  const place = () => {
+    if (!face.isConnected || box.hidden) return;
+    box.style.visibility = "";
+    placeBox(at, fitsBeside ? deckLeft - width - gap : at.left, fitsBeside);
+  };
+  const picture = face.querySelector("img");
+  if (!picture || picture.complete) return place();
+  // The image says how tall the card is, so the box waits for it.
+  box.style.visibility = "hidden";
+  picture.loading = "eager";
+  picture.addEventListener("load", place);
+  picture.addEventListener("error", place);
+}
+
+function placeBox(at: DOMRect, left: number, fitsBeside: boolean) {
+  const { offsetWidth: width, offsetHeight: height } = box;
   const within = (value: number, size: number, limit: number) =>
     Math.max(gap, Math.min(value, limit - size - gap));
   const below = at.bottom + gap;
@@ -125,6 +140,6 @@ function show(element: HTMLElement) {
     : below + height < innerHeight
       ? below
       : at.top - height - gap;
-  box.style.left = `${within(fitsBeside ? deckLeft - width - gap : at.left, width, innerWidth)}px`;
+  box.style.left = `${within(left, width, innerWidth)}px`;
   box.style.top = `${within(top, height, innerHeight)}px`;
 }

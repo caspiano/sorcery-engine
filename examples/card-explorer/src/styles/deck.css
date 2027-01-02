@@ -387,12 +387,14 @@ label.pick .open {
     pointer-events: none;
   }
 }
-#preview .face {
+/* As tall as the image makes it. Scans differ a little in shape, and a site lies on its side. */
+#preview .face:has(img) {
   display: block;
+  aspect-ratio: auto;
 }
 #preview img {
+  position: static;
   display: block;
-  width: 100%;
   height: auto;
 }
 #preview b {
