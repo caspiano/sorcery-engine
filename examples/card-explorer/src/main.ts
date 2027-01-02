@@ -122,17 +122,30 @@ function setUpSearch() {
   });
 }
 
-/** A narrow page shows the results, the filters or the deck. A wide one shows all three. */
+/** On a phone the filters and the deck open and close. A wider page has columns for them. */
 function setUpPanels() {
   const main = document.querySelector("main")!;
-  const buttons = [...byId("panels").children] as HTMLButtonElement[];
+  const buttons = [...byId("panels").querySelectorAll("button")];
+  /** How far down the results were when something else opened. */
+  let leftAt = 0;
   const show = (panel: string) => {
     main.dataset.panel = panel;
     for (const button of buttons) setPressed(button, button.dataset.panel === panel);
   };
-  for (const button of buttons) button.onclick = () => show(button.dataset.panel!);
-  // A search asked for from another panel brings its results into view.
-  onSearch(() => show("results"));
+  for (const button of buttons) {
+    const panel = button.dataset.panel!;
+    button.onclick = () => {
+      const closes = main.dataset.panel === panel;
+      if (main.dataset.panel === "results") leftAt = scrollY;
+      show(closes ? "results" : panel);
+      // Closing goes back to the card somebody was at.
+      scrollTo(0, closes ? leftAt : 0);
+    };
+  }
+  // A search asked for from the deck brings its results into view.
+  onSearch(() => {
+    if (main.dataset.panel === "deck") show("results");
+  });
   show("results");
 }
 

@@ -1,5 +1,5 @@
 /* As wide as the column and as tall as the search beside it */
-#brand {
+.brand {
   height: 42px;
   background: var(--accent);
   mask: url("../brand.svg") center / contain no-repeat;
@@ -264,18 +264,31 @@
   color: var(--bad);
 }
 
-@media (max-width: 1000px) {
-  .stack {
-    max-height: none;
-  }
-}
 @media (max-width: 760px) {
-  #quick {
-    flex-wrap: nowrap;
-    padding-bottom: 4px;
-    overflow-x: auto;
+  /* A low chart, so that the results start on the first screen. */
+  .grid {
+    line-height: 11px;
   }
-  #quick > * {
-    flex: none;
+  .grid button {
+    min-height: 11px;
+  }
+  #profile {
+    margin-bottom: 6px;
+  }
+  #profileFoot:has(#profileNote:empty):has([hidden]) {
+    display: none;
+  }
+  #axes {
+    margin: 0;
+  }
+  #axes .select-button {
+    min-height: 32px;
+  }
+  #quick button,
+  #activeFilters button {
+    min-height: 34px;
+  }
+  #facets button {
+    min-height: 40px;
   }
 }

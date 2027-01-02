@@ -10,7 +10,7 @@
     <main data-panel="results">
       <aside id="filters" aria-label="Filters">
         <div class="stack">
-          <div id="brand" role="img" aria-label="OverRealmed"></div>
+          <div class="brand" role="img" aria-label="OverRealmed"></div>
           <div id="survey">
             <div id="profile" role="group" aria-label="The results by these fields"></div>
             <div id="profileFoot">
@@ -57,6 +57,11 @@
       </aside>
 
       <div id="middle">
+        <!-- The bar at the bottom of a phone -->
+        <nav id="panels">
+          <button data-panel="filters">Filters</button>
+          <button data-panel="deck">Deck</button>
+        </nav>
         <header id="top">
           <div class="searchbox">
             <input
@@ -87,13 +92,6 @@
           </div>
           <button id="deckToggle" aria-controls="deck">Deck</button>
         </header>
-
-        <!-- On a narrow page one of the three columns shows at a time. -->
-        <nav id="panels" role="group" aria-label="Show">
-          <button data-panel="results">Results</button>
-          <button data-panel="filters">Filters</button>
-          <button data-panel="deck">Deck</button>
-        </nav>
 
         <section id="results">
           <div id="controls">
@@ -185,7 +183,12 @@
           <div id="deckView"></div>
           <nav class="actions" id="deckFind" aria-label="Find cards for this deck">
             <small>Find</small>
-            <button id="deckFit">Linked cards</button>
+            <button
+              id="deckFit"
+              title="Cards that bring an idea your deck uses, such as Ward, or use one it brings. Mana and strength are not considered."
+            >
+              Linked cards
+            </button>
             <button id="deckPartners">Played with</button>
             <button id="deckCounters">Counters</button>
           </nav>

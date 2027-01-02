@@ -29,8 +29,6 @@ export const state = {
   picks: new Map<string, number>(),
 };
 
-export const narrowScreen = matchMedia("(max-width: 1000px)");
-
 export const searchBox = byId<HTMLInputElement>("q");
 export const showAlternatives = byId<HTMLInputElement>("broaden");
 

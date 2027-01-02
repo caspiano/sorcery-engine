@@ -87,51 +87,100 @@ aside {
 #panels {
   display: none;
 }
-#panels button {
-  flex: 1;
-}
 
+/* On a tablet the deck takes the place of the filters. */
 @media (max-width: 1000px) {
   body {
-    padding: 4px 12px 12px;
+    padding-inline: 16px;
   }
-  #panels {
-    display: flex;
-    gap: 6px;
+  main {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 20px;
   }
-  main:not([data-panel="results"]) #results,
-  main:not([data-panel="filters"]) #filters,
-  main:not([data-panel="deck"]) #deck {
+  .building main {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .building #filters {
     display: none;
+  }
+}
+
+/* On a phone everything is in one column: the chart, then the filters if they are open, then the results. */
+@media (max-width: 760px) {
+  body {
+    padding: 4px 12px calc(72px + env(safe-area-inset-bottom));
   }
   main,
   .building main {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
-  /* The search and the buttons stay above whichever column shows. */
-  #middle {
+  #middle,
+  #filters,
+  .building #filters,
+  #filters .stack {
     display: contents;
   }
-  #top,
+  /* In reach of a thumb, also far down the results */
   #panels {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+  }
+  #panels button {
+    flex: 1;
+    min-height: 42px;
+  }
+  /* A touch leaves the button hovered, which would look like it is still on. */
+  #panels button[aria-pressed="false"] {
+    background: var(--surface);
+    border-color: var(--edge);
+  }
+  #filters .brand {
+    order: -4;
+    height: 34px;
+    margin-top: 6px;
+    mask-position: left;
+  }
+  #top {
+    order: -3;
+    padding: 4px 0;
+  }
+  #survey {
+    order: -2;
+  }
+  #filters .stack > :not(#survey, .brand) {
     order: -1;
   }
-  /* Here the buttons above the page open the deck. */
+  main:not([data-panel="filters"]) .stack > :not(#survey, .brand),
+  main[data-panel="deck"] :is(#survey, #results),
+  main:not([data-panel="deck"]) #deck,
   #deckToggle {
     display: none;
+  }
+  #values {
+    max-height: 42vh;
+    border-bottom: 1px solid var(--line);
   }
   body:not(.building) main[data-panel="deck"] #deck {
     display: flex;
   }
   body:not(.building) main .fit:not([hidden]) {
-    display: block;
+    display: -webkit-box;
   }
-  aside {
+  #deck {
     position: static;
     align-self: stretch;
     max-height: none;
     margin-top: 0;
+  }
+  #results {
+    scroll-margin-top: 54px;
   }
 }

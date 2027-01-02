@@ -228,13 +228,27 @@
   margin-left: -52px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 760px) {
+  .step button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .use .step button {
+    min-height: 30px;
+  }
+  /* The rest of the links are in the card window. */
+  article .fit {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
   #deck {
     padding-left: 0;
     border: 0;
   }
   #deck:not(:has(#deckBody[hidden])) {
-    height: calc(100dvh - 120px);
+    height: calc(100dvh - 190px);
   }
 }
 

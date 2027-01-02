@@ -41,6 +41,11 @@ export function createCardRow(row: Row): HTMLElement {
   layout.append(thumbnail, createTitle(row), rules, createCopies(card));
   const article = create("article");
   article.append(layout);
+  // The name is the button for the keyboard. For a pointer, the whole row is.
+  article.onclick = ({ target }) => {
+    const isOnButton = (target as Element).closest("button, output");
+    if (!isOnButton && getSelection()?.isCollapsed) openCard(row);
+  };
   return article;
 }
 

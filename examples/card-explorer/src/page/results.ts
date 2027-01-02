@@ -65,10 +65,7 @@ export function renderResults(hasError: boolean) {
   byId("count").textContent = showsAbilities()
     ? countEffects(matches)
     : plural(matches.length, "card");
-  byId("groupNote").textContent =
-    sortMenu.value === "fit" && !state.ranking
-      ? "Cards that bring an idea your deck uses, such as Ward, or use one it brings. Rare ideas and ideas with more partners in the deck count for more. Mana and strength are not considered."
-      : "";
+  byId("groupNote").textContent = "";
   list.className = state.view === "images" && !grouped ? "gallery" : "";
   list.replaceChildren();
   if (grouped) showGroups(grouped);
