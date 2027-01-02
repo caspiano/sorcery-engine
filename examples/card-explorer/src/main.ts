@@ -146,6 +146,8 @@ function setUpPanels() {
   onSearch(() => {
     if (main.dataset.panel === "deck") show("results");
   });
+  // The deck at a glance opens the deck.
+  byId("panels").querySelector<HTMLElement>(".deck-strip")!.onclick = () => buttons.at(-1)!.click();
   show("results");
 }
 

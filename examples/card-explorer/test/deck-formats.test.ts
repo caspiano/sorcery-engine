@@ -6,16 +6,20 @@ import { cards } from "./helpers";
 
 const byName = new Map(cards.map((card) => [fold(card.name), card]));
 const read = (text: string) => {
-  const { copies, ...rest } = readDeck(text, (name) => byName.get(fold(name)));
-  return { ...rest, copies: Object.fromEntries([...copies].map(([{ name }, n]) => [name, n])) };
+  const { copies, collection, ...rest } = readDeck(text, (name) => byName.get(fold(name)));
+  const named = (part: typeof copies) =>
+    Object.fromEntries([...part].map(([{ name }, n]) => [name, n]));
+  return { ...rest, copies: named(copies), collection: named(collection) };
 };
 
 const copies = { Waveshaper: 1, Maelström: 2, Riptide: 3 };
-const expected = { copies, unknown: [], skipped: 4 };
+const expected = { copies, collection: { Drown: 4 }, unknown: [], skipped: 0 };
 
 test("lists are read in the ways people write them", () => {
   const list = "Avatar (1)\nWaveshaper\n\nSites (2)\n- 2x Maelstrom\n[Spellbook]\nRiptide x3\n";
   assert.deepEqual(read(list + "Sideboard:\n4 Drown"), { name: "", ...expected });
+  const maybe = read(list + "Maybeboard:\n4 Drown");
+  assert.deepEqual([maybe.copies, maybe.collection, maybe.skipped], [copies, {}, 4]);
   assert.deepEqual(read("2 Riptide (Beta)\n1 Riptide [Foil]").copies, { Riptide: 3 });
 });
 

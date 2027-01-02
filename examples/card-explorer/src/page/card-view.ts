@@ -89,7 +89,13 @@ export function createCardHeading(row: Row): HTMLElement[] {
   name.id = "zoomName";
   const line = create("div", null, "facts");
   line.append(createBadge(card), create("span", facts.filter(Boolean).join(" · ")));
-  return [name, createStepper(card), line];
+  const collection = create("span", null, "beside");
+  collection.append(create("small", "Collection"), createStepper(card, "collection"));
+  // An Avatar or a site is never in a Collection.
+  collection.hidden = card.type === "Avatar" || card.type === "Site";
+  const deck = create("span", null, "beside");
+  deck.append(create("small", "Deck"), createStepper(card));
+  return [name, deck, collection, line];
 }
 
 /** The rules and what the engine says about them, for the card dialog. */

@@ -40,6 +40,11 @@
   /* Its blue, and a lighter one that is easier to read as text. */
   --bar: #206deb;
   --link: #7fb0ff;
+  /* The elements, for marks that are too small for a name */
+  --air: #c9b8f5;
+  --earth: #a3873f;
+  --fire: #ef5a33;
+  --water: #2fa3e0;
   --shadow: 0 6px 18px #000c;
   --title: "Cinzel", "Necto Mono", serif;
   --body: "Enriqueta", "Necto Mono", serif;

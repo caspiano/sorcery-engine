@@ -1,22 +1,32 @@
 import type { Card } from "../data/types";
 
 /** The parts of a deck, in the order a list gives them. */
-export const deckParts: { title: string; holds: (card: Card) => boolean }[] = [
-  { title: "Avatar", holds: (card) => card.type === "Avatar" },
-  { title: "Atlas", holds: (card) => card.type === "Site" },
-  { title: "Spellbook", holds: (card) => card.type !== "Avatar" && card.type !== "Site" },
+export const deckParts: {
+  title: string;
+  /** How many cards a deck usually has here. */
+  size: number;
+  holds: (card: Card) => boolean;
+}[] = [
+  { title: "Avatar", size: 1, holds: (card) => card.type === "Avatar" },
+  { title: "Atlas", size: 30, holds: (card) => card.type === "Site" },
+  { title: "Spellbook", size: 60, holds: (card) => card.type !== "Avatar" && card.type !== "Site" },
 ];
 
 /** Writes a deck list that the public deck builders read. */
-export function formatDecklist(copies: Map<Card, number>): string {
+export function formatDecklist(copies: Map<Card, number>, collection = new Map<Card, number>()) {
   const lines: string[] = [];
+  const addPart = (title: string, cards: [Card, number][]) => {
+    if (!cards.length) return;
+    cards.sort(([a], [b]) => a.name.localeCompare(b.name));
+    lines.push("# " + title, ...cards.map(([card, n]) => `${n} ${card.name}`), "");
+  };
   for (const { title, holds } of deckParts) {
-    const found = [...copies]
-      .filter(([card]) => holds(card))
-      .sort(([a], [b]) => a.name.localeCompare(b.name));
-    if (!found.length) continue;
-    lines.push("# " + title, ...found.map(([card, n]) => `${n} ${card.name}`), "");
+    addPart(
+      title,
+      [...copies].filter(([card]) => holds(card)),
+    );
   }
+  addPart("Collection", [...collection]);
   return lines.join("\n");
 }
 

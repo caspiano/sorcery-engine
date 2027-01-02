@@ -1,6 +1,7 @@
 import { deckAddress, readDeck } from "../search/deck-formats";
 import { findCard } from "./catalogue";
 import { byId } from "./dom";
+import type { DeckCards } from "./picks";
 import { state } from "./state";
 
 /* Brings in a deck from a link, a file or pasted text. */
@@ -9,12 +10,13 @@ const box = byId<HTMLTextAreaElement>("importText");
 const note = byId("deckNote");
 const actions = [byId("importReplace"), byId("importAdd")] as HTMLButtonElement[];
 
-type ChangeDeck = (picks: Map<string, number>, note: string) => void;
+type ChangeDeck = (cards: DeckCards, note: string) => void;
 
 export function setUpImport(change: ChangeDeck) {
   const [replace, add] = actions;
-  replace.onclick = () => importDeck(new Map(), change);
-  add.onclick = () => importDeck(new Map(state.picks), change);
+  replace.onclick = () => importDeck({ picks: new Map(), collection: new Map() }, change);
+  add.onclick = () =>
+    importDeck({ picks: new Map(state.picks), collection: new Map(state.collection) }, change);
   byId("deckImport").onclick = () => showImport(byId("import").hidden);
 
   const picker = byId<HTMLInputElement>("importPicker");
@@ -42,8 +44,9 @@ export function showImport(show: boolean, { focus = true, text = "" } = {}) {
   byId("import").hidden = !show;
   byId("deckImport").setAttribute("aria-expanded", String(show));
   const [replace, add] = actions;
-  replace.textContent = state.picks.size ? "Replace deck" : "Import";
-  add.hidden = !state.picks.size;
+  const hasCards = state.picks.size + state.collection.size > 0;
+  replace.textContent = hasCards ? "Replace deck" : "Import";
+  add.hidden = !hasCards;
   if (text) box.value = text;
   if (show && focus) box.focus();
   if (text) box.select();
@@ -57,21 +60,25 @@ async function readFile(file: File | undefined) {
   note.textContent = file.name;
 }
 
-async function importDeck(picks: Map<string, number>, change: ChangeDeck) {
+async function importDeck(cards: DeckCards, change: ChangeDeck) {
   for (const button of actions) button.disabled = true;
   try {
-    const { name, copies, unknown, skipped } = readDeck(await readSource(), findCard);
+    const { name, copies, collection, unknown, skipped } = readDeck(await readSource(), findCard);
     let added = 0;
-    for (const [card, count] of copies) {
-      picks.set(card.name, (picks.get(card.name) ?? 0) + count);
-      added += count;
-    }
+    const addTo = (part: Map<string, number>, found: typeof copies) => {
+      for (const [card, count] of found) {
+        part.set(card.name, (part.get(card.name) ?? 0) + count);
+        added += count;
+      }
+    };
+    addTo(cards.picks, copies);
+    addTo(cards.collection, collection);
     const missing = unknown.length && `Not found: ${unknown.join(", ")}`;
     if (!added) throw new Error(missing || "There are no cards in this.");
-    const outside = skipped && `${skipped} Collection or Maybe cards left out`;
+    const outside = skipped && `${skipped} maybe cards left out`;
     // Lines without a card stay in the box, to be corrected.
     box.value = unknown.join("\n");
-    change(picks, [name, `${added} added`, outside, missing].filter(Boolean).join(" · "));
+    change(cards, [name, `${added} added`, outside, missing].filter(Boolean).join(" · "));
     showImport(unknown.length > 0);
   } catch (problem) {
     note.textContent = (problem as Error).message;

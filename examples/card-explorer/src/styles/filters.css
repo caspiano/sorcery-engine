@@ -137,9 +137,12 @@
   background: color-mix(in srgb, var(--bar) var(--share), var(--surface));
   outline: 1px solid var(--accent);
 }
-/* Chosen cells keep their shades, in another colour. */
+/* Once some are chosen, the others step back. */
+#profile.chosen button[aria-pressed="false"]:not(.dragged) {
+  opacity: 0.45;
+}
 .grid button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) calc(20% + 0.8 * var(--share)), var(--surface));
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 #profile {
   cursor: crosshair;

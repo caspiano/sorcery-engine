@@ -86,6 +86,28 @@
   resize: vertical;
 }
 
+/* Every card of the deck as a mark, in the order Avatar, Atlas, Spellbook, Collection */
+.deck-strip {
+  display: flex;
+  gap: 5px;
+}
+.deck-strip span {
+  display: flex;
+  flex-basis: 0;
+  gap: 1px;
+  height: 9px;
+}
+.deck-strip i {
+  flex: 1;
+  background: var(--line);
+  border-radius: 1px;
+}
+.beside {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
 /* The curve, with what the elements ask for beside it */
 #deckFacts {
   display: grid;
@@ -229,6 +251,10 @@
 }
 
 @media (max-width: 760px) {
+  /* The bar at the bottom shows it. */
+  #deck .deck-strip {
+    display: none;
+  }
   .step button {
     min-width: 36px;
     min-height: 36px;
@@ -248,7 +274,7 @@
     border: 0;
   }
   #deck:not(:has(#deckBody[hidden])) {
-    height: calc(100dvh - 190px);
+    height: calc(100dvh - 207px);
   }
 }
 

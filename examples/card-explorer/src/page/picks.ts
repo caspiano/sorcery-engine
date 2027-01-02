@@ -7,7 +7,9 @@ import { state } from "./state";
 
 /* The cards of the deck, and what the results show about them. Kept in this browser only. */
 
-const storageKey = "card-explorer-deck";
+/** The deck itself, or the Collection beside it. */
+type Part = "picks" | "collection";
+const storageKeys = { picks: "card-explorer-deck", collection: "card-explorer-collection" };
 /** The ideas in the deck, for telling which other cards fit. */
 let deckIdeas: Synergy[] = [];
 
@@ -20,18 +22,19 @@ export function onPicksChange(callback: (note: string) => void) {
 /** Reads the saved deck, and follows changes made in other tabs. */
 export function setUpPicks() {
   const restore = () => {
-    state.picks = readStorage();
+    state.picks = readStorage(storageKeys.picks);
+    state.collection = readStorage(storageKeys.collection);
     announce("");
   };
   window.addEventListener("storage", ({ key }) => {
-    if (key === storageKey) restore();
+    if (Object.values(storageKeys).includes(key!)) restore();
   });
   restore();
 }
 
-function readStorage(): Map<string, number> {
+function readStorage(key: string): Map<string, number> {
   try {
-    const stored: Record<string, unknown> = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    const stored: Record<string, unknown> = JSON.parse(localStorage.getItem(key) ?? "{}");
     return new Map(
       Object.entries(stored).filter(
         (entry): entry is [string, number] =>
@@ -43,10 +46,15 @@ function readStorage(): Map<string, number> {
   }
 }
 
-export function setPicks(picks: Map<string, number>, note = "") {
-  state.picks = picks;
+export type DeckCards = Pick<typeof state, Part>;
+
+/** Changes the parts of the deck that are given. */
+export function setPicks(cards: Partial<DeckCards>, note = "") {
+  Object.assign(state, cards);
   try {
-    localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(picks)));
+    for (const part of ["collection", "picks"] as const) {
+      localStorage.setItem(storageKeys[part], JSON.stringify(Object.fromEntries(state[part])));
+    }
   } catch {
     note = "This browser is not saving the deck";
   }
@@ -65,30 +73,36 @@ function announce(note: string) {
 // Copies
 
 /** The − and + buttons beside a card. */
-export function createStepper(card: Card) {
+export function createStepper(card: Card, part: Part = "picks") {
   const add = (copies: number) => () => {
-    const picks = new Map(state.picks);
+    const picks = new Map(state[part]);
     const total = (picks.get(card.name) ?? 0) + copies;
     if (total > 0) picks.set(card.name, total);
     else picks.delete(card.name);
-    setPicks(picks);
+    setPicks({ [part]: picks });
   };
+  const where = part === "picks" ? "deck" : "Collection";
   const less = button("−", add(-1));
-  less.setAttribute("aria-label", `Remove ${card.name} from the deck`);
+  less.setAttribute("aria-label", `Remove ${card.name} from the ${where}`);
   const more = button("+", add(1));
-  more.setAttribute("aria-label", `Add ${card.name} to the deck`);
+  more.setAttribute("aria-label", `Add ${card.name} to the ${where}`);
   const stepper = create("span", null, "step");
   stepper.dataset.pick = card.name;
+  stepper.dataset.part = part;
   stepper.append(less, create("output"), more);
   updateStepper(stepper);
   return stepper;
 }
 
+/** Copies in the deck and the Collection together. */
+export const copiesNeeded = (name: string) =>
+  (state.picks.get(name) ?? 0) + (state.collection.get(name) ?? 0);
+
 function updateStepper(stepper: HTMLElement) {
   const name = stepper.dataset.pick!;
-  const copies = state.picks.get(name) ?? 0;
+  const copies = state[stepper.dataset.part as Part].get(name) ?? 0;
   const { owned } = cardOf(name);
-  const tooMany = owned != null && copies > owned;
+  const tooMany = copies > 0 && owned != null && copiesNeeded(name) > owned;
   stepper.dataset.n = String(copies);
   stepper.querySelector("button")!.disabled = !copies;
   const output = stepper.querySelector("output")!;

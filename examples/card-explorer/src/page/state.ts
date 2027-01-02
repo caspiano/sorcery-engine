@@ -27,6 +27,8 @@ export const state = {
   ranking: null as Ranking | null,
   /** The deck: card name to copies. */
   picks: new Map<string, number>(),
+  /** The cards outside the deck that some cards can bring in. */
+  collection: new Map<string, number>(),
 };
 
 export const searchBox = byId<HTMLInputElement>("q");

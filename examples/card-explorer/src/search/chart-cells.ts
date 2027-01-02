@@ -37,21 +37,26 @@ export function writeChartQuery({ groups, rest }: ChartQuery, axes: Axes): strin
   return parts.length ? [...new Set(parts)].join(" ") : rest;
 }
 
-/** One block becomes ordinary filters, which the sidebar can show. Other shapes need one group. */
-function writeGroup(cells: Cells, { x, y }: Axes): string[] {
+/** The values of x that have the same values of y, together. */
+export function blocksOf(cells: Cells): { xs: string[]; ys: string[] }[] {
   const columns = new Map<string, string[]>();
   for (const [xValue, yValue] of [...cells].map(valuesIn)) {
     columns.set(xValue, [...(columns.get(xValue) ?? []), yValue]);
   }
-  if (!y) return [anyOf(x, [...columns.keys()])];
-
   const blocks = new Map<string, { xs: string[]; ys: string[] }>();
   for (const [xValue, ys] of columns) {
     const key = JSON.stringify([...ys].sort());
     if (!blocks.has(key)) blocks.set(key, { xs: [], ys });
     blocks.get(key)!.xs.push(xValue);
   }
-  const written = [...blocks.values()].map(({ xs, ys }) => [anyOf(x, xs), anyOf(y, ys)]);
+  return [...blocks.values()];
+}
+
+/** One block becomes ordinary filters, which the sidebar can show. Other shapes need one group. */
+function writeGroup(cells: Cells, { x, y }: Axes): string[] {
+  const blocks = blocksOf(cells);
+  if (!y) return [anyOf(x, blocks[0].xs)];
+  const written = blocks.map(({ xs, ys }) => [anyOf(x, xs), anyOf(y, ys)]);
   if (written.length === 1) return written[0];
   return [`(${written.map((parts) => parts.join(" ")).join(" | ")})`];
 }

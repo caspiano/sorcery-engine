@@ -102,10 +102,13 @@ export function renderProfile() {
   const left = all.length - rows.length;
   const names = [x, y].filter(Boolean).map((field) => fieldName(field).toLowerCase());
   const summary = left ? `${left.toLocaleString()} without ${names.join(" and ")}` : "";
-  const text = groups.length ? "Drag to add · Shift-drag to narrow" : summary;
+  const chosen = new Set(groups.flatMap((group) => [...group])).size;
+  const hint = matchMedia("(hover: hover)").matches ? " · Shift-drag to narrow" : "";
+  const text = chosen ? `${chosen} chosen${hint}` : summary;
   Object.assign(drawn, { axes, columns, lines, rows, groups, rest, note: text });
 
   chart.className = y ? "grid" : "curve";
+  chart.classList.toggle("chosen", chosen > 0);
   chart.replaceChildren(...(y ? createGrid() : createBars()));
   fitLabels();
   note.textContent = text;

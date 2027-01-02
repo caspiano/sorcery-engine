@@ -12,9 +12,11 @@ interface Entry {
 export interface ImportedDeck {
   name: string;
   copies: Map<Card, number>;
+  /** The cards outside the deck that some cards can bring in. */
+  collection: Map<Card, number>;
   /** Lines that name no card. */
   unknown: string[];
-  /** Copies in a Collection, sideboard or maybe list, which are not in the deck. */
+  /** Copies in a maybe list, which are not in the deck. */
   skipped: number;
 }
 
@@ -27,17 +29,26 @@ export function readDeck(text: string, find: FindCard): ImportedDeck {
   if (/^[[{]/.test(source) && !find(source)) ({ name, entries } = readJson(source));
   else entries = readCsv(source) ?? readList(source, find);
 
-  const deck: ImportedDeck = { name, copies: new Map(), unknown: [], skipped: 0 };
-  for (const { name, count, zone } of entries) {
+  const deck: ImportedDeck = {
+    name,
+    copies: new Map(),
+    collection: new Map(),
+    unknown: [],
+    skipped: 0,
+  };
+  for (const { name, count, zone = "" } of entries) {
     const card = find(name) ?? find(name.replace(/\s*[([][^)\]]*[)\]]$/, ""));
     if (!card || !Number.isSafeInteger(count) || count < 1) deck.unknown.push(`${count} ${name}`);
-    else if (isOutsideDeck(zone)) deck.skipped += count;
-    else deck.copies.set(card, (deck.copies.get(card) ?? 0) + count);
+    else if (/^(maybe|review)/i.test(zone.trim())) deck.skipped += count;
+    else {
+      // Exports also call the Collection a reserve or a sideboard.
+      const isInCollection = /^(collection|reserve|side)/i.test(zone.trim());
+      const part = isInCollection ? deck.collection : deck.copies;
+      part.set(card, (part.get(card) ?? 0) + count);
+    }
   }
   return deck;
 }
-
-const isOutsideDeck = (zone = "") => /^(collection|reserve|side|maybe|review)/i.test(zone.trim());
 
 // Lists
 

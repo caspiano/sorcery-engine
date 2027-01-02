@@ -2,7 +2,14 @@ import { comparisons, effectFields, fieldNamed, numericFields } from "../data/fi
 import { fold } from "../data/names";
 import type { Row } from "../data/types";
 import { compile } from "../search/compile";
-import { readCells } from "../search/chart-cells";
+import {
+  block,
+  blocksOf,
+  type Cells,
+  readCells,
+  toggleCells,
+  writeChartQuery,
+} from "../search/chart-cells";
 import {
   type FilterState,
   hasPart,
@@ -12,12 +19,13 @@ import {
   togglePart,
 } from "../search/query-text";
 import { CURSOR } from "../search/syntax";
-import { button, byId, countButton, create, plural } from "./dom";
+import { button, byId, countButton, create } from "./dom";
 import { fieldHelp, fieldName, valueName } from "./field-names";
 import { setSelect } from "./select-menu";
 import {
   applyFilters,
   catalogueSpelling,
+  readQuery,
   rowNoun,
   rowsMatching,
   searchBox,
@@ -183,7 +191,18 @@ export function renderChips() {
   const { filters } = state;
   const chips: HTMLElement[] = [];
   for (const [field, selection] of filters.selections) {
+    const included = [...selection.values].filter(([, current]) => current === "included");
+    const isRange = numericFields.has(field) && included.length > 1 && !selection.matchAll;
+    if (isRange) {
+      const remove = () => {
+        for (const [value] of included) selection.values.delete(value);
+        if (!selection.values.size) filters.selections.delete(field);
+      };
+      const values = included.map(([value]) => value);
+      chips.push(chip(`${fieldName(field)} ${listValues(field, values)}`, "included", remove));
+    }
     for (const [value, current] of selection.values) {
+      if (isRange && current === "included") continue;
       const sign = current === "excluded" ? "≠" : "=";
       const label = `${fieldName(field)} ${sign} ${valueName(field, value)}`;
       const remove = () => {
@@ -194,6 +213,11 @@ export function renderChips() {
     }
   }
   for (const part of splitQuery(filters.text) ?? []) {
+    const cells = cellsIn(part);
+    if (cells) {
+      chips.push(...cellChips(part, cells));
+      continue;
+    }
     const label = partLabel(part);
     if (!label) continue;
     const remove = () => {
@@ -202,6 +226,52 @@ export function renderChips() {
     chips.push(chip(label, "included", remove));
   }
   byId("activeFilters").replaceChildren(...chips);
+}
+
+/** The cells of the chart that this part stands for, if that is what it is. */
+function cellsIn({ tokens, text }: QueryPart) {
+  const fields = tokens.filter((_, i) => tokens[i + 1] === ":" || tokens[i + 1] === "=");
+  const [x, y, ...others] = new Set(fields);
+  if (!y || others.length) return undefined;
+  const cells = readCells(text, { x, y }, catalogueSpelling);
+  return cells && { cells, axes: { x, y } };
+}
+
+/** One chip for each block of cells, such as "Elite · Attack power 0 to 4". */
+function cellChips(part: QueryPart, { cells, axes }: NonNullable<ReturnType<typeof cellsIn>>) {
+  const keepOnly = (kept: Cells[]) => {
+    const text = writeChartQuery({ groups: kept, rest: "" }, axes);
+    const parts = splitQuery(state.filters.text)!.map((other) =>
+      other.text === part.text ? text : other.text,
+    );
+    state.filters.text = parts.filter(Boolean).join(" ");
+    // What is left may be a single block, which the sidebar shows as ordinary filters.
+    searchBox.value = joinFilters(state.filters);
+    readQuery();
+  };
+  return blocksOf(cells).map(({ xs, ys }) => {
+    const [columns, lines] = [listValues(axes.x, xs), listValues(axes.y, ys)];
+    const where = numericFields.has(axes.x) ? `${fieldName(axes.x)} ${columns}` : columns;
+    const label = `${where} · ${numericFields.has(axes.y) ? `${fieldName(axes.y)} ` : ""}${lines}`;
+    return chip(label, "included", () => keepOnly(toggleCells([cells], block(xs, ys), true)));
+  });
+}
+
+/** Names the values, with runs of numbers shortened: "0 to 4, 7". */
+function listValues(field: string, values: string[]): string {
+  if (!numericFields.has(field)) return values.map((value) => valueName(field, value)).join(", ");
+  const runs: [first: number, last: number][] = [];
+  for (const number of values.map(Number).sort((a, b) => a - b)) {
+    const run = runs.at(-1);
+    if (run && number === run[1] + 1) run[1] = number;
+    else runs.push([number, number]);
+  }
+  return runs
+    .map(([first, last]) => {
+      if (first === last) return String(first);
+      return last === first + 1 ? `${first}, ${last}` : `${first} to ${last}`;
+    })
+    .join(", ");
 }
 
 function chip(label: string, current: FilterState, remove: () => void) {
@@ -223,13 +293,6 @@ function partLabel({ tokens, text }: QueryPart): string | undefined {
   if (quick) return quick.label;
   if (text === "in:deck") return "In the deck";
   if (text === "!in:deck") return "Not in the deck";
-  const fields = [
-    ...new Set(tokens.filter((_, i) => tokens[i + 1] === ":" || tokens[i + 1] === "=")),
-  ];
-  if (fields.length === 2) {
-    const cells = readCells(text, { x: fields[0], y: fields[1] }, catalogueSpelling);
-    if (cells) return `${fields.map(fieldName).join(" and ")} · ${plural(cells.size, "cell")}`;
-  }
   const [left, operator, right] = tokens;
   if (tokens.length !== 3 || !(operator in comparisons)) return undefined;
   const other = fieldNamed(fold(right));

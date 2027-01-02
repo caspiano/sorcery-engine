@@ -108,7 +108,7 @@ aside {
 /* On a phone everything is in one column: the chart, then the filters if they are open, then the results. */
 @media (max-width: 760px) {
   body {
-    padding: 4px 12px calc(72px + env(safe-area-inset-bottom));
+    padding: 4px 12px calc(89px + env(safe-area-inset-bottom));
   }
   main,
   .building main {
@@ -128,6 +128,7 @@ aside {
     inset: auto 0 0;
     z-index: 6;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     background: var(--paper);
@@ -136,6 +137,9 @@ aside {
   #panels button {
     flex: 1;
     min-height: 42px;
+  }
+  #panels .deck-strip {
+    flex-basis: 100%;
   }
   /* A touch leaves the button hovered, which would look like it is still on. */
   #panels button[aria-pressed="false"] {

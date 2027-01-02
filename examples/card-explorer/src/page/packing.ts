@@ -1,5 +1,4 @@
 import { create } from "./dom";
-import { state } from "./state";
 
 /* Ticks for the cards that are already packed. Kept in this browser, like the deck. */
 
@@ -28,23 +27,31 @@ export function clearPacked() {
   savePacked();
 }
 
-const isPacked = (name: string) => packed.get(name) === state.picks.get(name);
+/** A card in one part of the deck, and its copies there. */
+export interface ToPack {
+  name: string;
+  count: number;
+  isInCollection: boolean;
+}
 
-export const packedCopies = () =>
-  [...state.picks].reduce((total, [name, count]) => total + (isPacked(name) ? count : 0), 0);
+const keyOf = ({ name, isInCollection }: ToPack) => (isInCollection ? `Collection: ${name}` : name);
+const isPacked = (item: ToPack) => packed.get(keyOf(item)) === item.count;
+
+export const packedCopies = (items: ToPack[]) =>
+  items.reduce((total, item) => total + (isPacked(item) ? item.count : 0), 0);
 
 /** One card to tick off, with all its copies. */
-export function createPackLine(name: string, onChange: () => void) {
+export function createPackLine(item: ToPack, onChange: () => void) {
   const check = create("input");
   check.type = "checkbox";
-  check.checked = isPacked(name);
+  check.checked = isPacked(item);
   check.onchange = () => {
-    if (check.checked) packed.set(name, state.picks.get(name)!);
-    else packed.delete(name);
+    if (check.checked) packed.set(keyOf(item), item.count);
+    else packed.delete(keyOf(item));
     savePacked();
     onChange();
   };
   const line = create("label", null, "pack");
-  line.append(check, create("b", state.picks.get(name)), create("span", name));
+  line.append(check, create("b", item.count), create("span", item.name));
   return line;
 }

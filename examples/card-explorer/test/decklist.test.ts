@@ -43,7 +43,7 @@ Not A Card
 Collection
 3 Drown
 `;
-  const { copies, unknown, skipped } = readDeck(list, find);
+  const { copies, collection, unknown, skipped } = readDeck(list, find);
   const byName = (copies: Map<Card, number>) =>
     Object.fromEntries([...copies].map(([card, count]) => [card.name, count]));
   assert.deepEqual(byName(copies), {
@@ -54,6 +54,9 @@ Collection
     "13 Treasures of Britain": 1,
   });
   assert.deepEqual(unknown, ["1 Not A Card"]);
-  assert.equal(skipped, 3);
-  assert.deepEqual(byName(readDeck(formatDecklist(copies), find).copies), byName(copies));
+  assert.deepEqual(byName(collection), { Drown: 3 });
+  assert.equal(skipped, 0);
+  const again = readDeck(formatDecklist(copies, collection), find);
+  assert.deepEqual(byName(again.copies), byName(copies));
+  assert.deepEqual(byName(again.collection), byName(collection));
 });
