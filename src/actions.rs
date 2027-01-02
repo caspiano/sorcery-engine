@@ -448,7 +448,8 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
 }
 
 fn offer_hand_sites(state: &GameState, player: PlayerId, av: &crate::state::Unit, out: &mut Vec<Action>) {
-    site_play::offer_hand_sites(state, player, av, site_play::avatar_site_mask(state, player), out);
+    out.extend(crate::sites::placement::SitePlay::of_avatar(state, player, av, false).hand_plays(state, |_| true)
+        .into_iter().map(|(hand_idx, spot)| spot.action(Some(hand_idx))));
 }
 
 // RB26.10 p. 16. The first player skips the normal draw.

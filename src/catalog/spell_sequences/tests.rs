@@ -192,11 +192,11 @@ fn reversed_order_changes_the_first_site_chooser() {
     for (order, first) in [([Controller, Opponent], 0), ([Opponent, Controller], 1)] {
         let mut current = run.clone();
         let ops = [Op::OfferAdjacent(order), Op::PlayAdjacent];
-        assert!(matches!(execute(&mut state, &mut current, &ops), Flow::Ask(Ask::Pair)));
+        assert!(matches!(execute(&mut state, &mut current, &ops), Flow::Ask(Ask::Site)));
         assert_eq!(current.asker, first);
         current.answer = Some(Action::ChooseEntity { entity_id: None });
         assert!(matches!(execute(&mut state, &mut current, &ops), Flow::Again));
-        assert!(matches!(execute(&mut state, &mut current, &ops), Flow::Ask(Ask::Pair)));
+        assert!(matches!(execute(&mut state, &mut current, &ops), Flow::Ask(Ask::Site)));
         assert_eq!(current.asker, 1 - first);
     }
 }

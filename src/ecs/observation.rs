@@ -550,13 +550,7 @@ fn policy_for_seat(
         .into_iter()
         .filter(|action| match action {
             Action::DrawChoice { .. } => !blind_pathfinder,
-            Action::AvatarPlaySite { hand_idx, sq } => {
-                main || (opening
-                    && state.avatar_of(player).is_some_and(|avatar| {
-                        crate::sites::play::validate_hand_site(state, player, avatar, *hand_idx, *sq)
-                            .is_ok()
-                    }))
-            }
+            Action::AvatarPlaySite { .. } => main || opening,
             Action::CastMagic {
                 hand_idx,
                 caster_id,

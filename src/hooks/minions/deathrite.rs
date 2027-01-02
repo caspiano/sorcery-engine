@@ -1,10 +1,7 @@
 //! Parameterised Deathrite hooks driven by generated declarations.
 
 use crate::catalog::minion_conditions::{set_avatar_max_life, set_proceed_to_end_phase};
-use crate::catalog::{
-    genesis_zones,
-    minion_entry::{Step, offer},
-};
+use crate::catalog::minion_entry::{Step, offer};
 use crate::damage::scripted::{self, Return};
 use crate::ecs::geometry;
 use crate::effects::{
@@ -14,6 +11,7 @@ use crate::effects::{
 use crate::engine::{Action, WardBearer};
 use crate::grid::{Loc, adjacent_area, nearby_mask};
 use crate::hooks::units_artifacts::matching_units;
+use crate::sites::placement::{Anchor, SitePlay, Spot};
 use crate::state::GameState;
 use smallvec::SmallVec;
 
@@ -49,6 +47,16 @@ pub(crate) enum Decision {
 }
 
 impl Decision {
+    /// "Play your top site to an adjacent void or Rubble."
+    fn top_site(state: &GameState, ctx: &EffectCtx) -> SitePlay {
+        SitePlay::adjacent_to(state, ctx.controller, Anchor::Square(ctx.sq))
+    }
+
+    /// The player chose the square before they saw the site, so it goes there or nowhere.
+    fn top_spots(state: &GameState, ctx: &EffectCtx, sq: u8) -> impl Iterator<Item = Spot> + use<> {
+        Self::top_site(state, ctx).atlas_plays(state).into_iter().filter(move |spot| spot.sq == sq && spot.direction.is_none())
+    }
+
     pub(crate) fn choices(
         self,
         state: &GameState,
@@ -118,21 +126,12 @@ impl Decision {
                 {
                     return;
                 }
-                let area = adjacent_area(ctx.sq, state.edges_connected());
-                for sq in geometry::squares(area) {
-                    if state.sites[usize::from(sq)].is_none_or(|s| s.replaceable_rubble())
-                        && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(
-                            state, sq,
-                        )
-                    {
-                        out.push(Action::ChooseSquare { sq: Some(sq) });
-                    }
-                }
+                let open = Self::top_site(state, ctx).open();
+                out.extend(geometry::squares(open).map(|sq| Action::ChooseSquare { sq: Some(sq) }));
             }
             Self::CopySite { sq } => {
-                for source in genesis_zones::atlas_mirror_sources(state, sq) {
-                    out.push(Action::ChooseSquare { sq: Some(source) });
-                }
+                out.extend(Self::top_spots(state, ctx, sq).filter_map(|spot| spot.copy_from)
+                    .map(|source| Action::ChooseSquare { sq: Some(source) }));
             }
         }
     }
@@ -176,11 +175,8 @@ impl Decision {
                 }
             }
             (Self::PlaceTopSite, Action::ChooseSquare { sq: Some(sq) }) => {
-                let top = *state.players[usize::from(ctx.controller)]
-                    .atlas
-                    .last()
-                    .expect("validated atlas");
-                if crate::sites::play::is_mirror(top) {
+                let spot = Self::top_spots(state, &ctx, sq).next();
+                if spot.is_some_and(|spot| spot.copy_from.is_some()) {
                     offer::<TRACE, R>(
                         state,
                         ctx,
@@ -188,14 +184,8 @@ impl Decision {
                         registry,
                         trace,
                     );
-                } else if crate::sites::play::preserves_void(state, top, sq) {
-                    genesis_zones::play_site::<TRACE, R>(
-                        state,
-                        ctx.controller,
-                        Action::AvatarPlayAtlasSite { sq },
-                        registry,
-                        trace,
-                    );
+                } else if let Some(spot) = spot {
+                    spot.play::<TRACE, R>(state, ctx.controller, None, registry, trace);
                 }
             }
             (
@@ -204,17 +194,8 @@ impl Decision {
                     sq: Some(source_sq),
                 },
             ) => {
-                genesis_zones::play_site::<TRACE, R>(
-                    state,
-                    ctx.controller,
-                    Action::PlaySiteCopy {
-                        hand_idx: None,
-                        sq,
-                        source_sq,
-                    },
-                    registry,
-                    trace,
-                );
+                let spot = Spot { sq, copy_from: Some(source_sq), direction: None };
+                spot.play::<TRACE, R>(state, ctx.controller, None, registry, trace);
             }
             _ => {}
         }

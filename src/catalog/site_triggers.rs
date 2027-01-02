@@ -1,8 +1,7 @@
 //! Implementations for Sites, Auras, and remaining-text cards.
 use smallvec::SmallVec;
-use crate::generated_rule_permissions::SitePlacement;
 use crate::access_fee::Fee;
-use crate::cards::{CardId, CardType, Elements, Rarity};
+use crate::cards::{CardId, CardType, Elements};
 use crate::catalog::sites_auras::site_active;
 use crate::catalog::zone_choices::every_artifact;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
@@ -696,19 +695,6 @@ pub(crate) fn updraft_ridge_step_is_free(state: &GameState, unit: &Unit, from: L
     after.sq = to.sq;
     let departed = geometry::occupied_squares(unit) & !geometry::occupied_squares(&after);
     updraft_ridge_in(state, unit, departed)
-}
-
-pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
-    if card.placement() != Some(SitePlacement::ReplaceEliteOrUnique) {
-        return 0;
-    }
-    let mut mask = 0;
-    for s in state.sites.iter().flatten() {
-        if !s.is_rubble && matches!(s.card.def().rarity, Rarity::Elite | Rarity::Unique) {
-            mask |= bit(s.sq);
-        }
-    }
-    mask
 }
 
 /// Site abilities supply adjacency. Region transitions and entry rules

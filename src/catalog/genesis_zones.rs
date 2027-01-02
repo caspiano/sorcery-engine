@@ -1,7 +1,7 @@
 //! Genesis zone mechanics.
 //!
 //! Three routines shared by the cards below:
-//! - Playing a site from an effect (`play_site`). A played site can open its own
+//! - Playing a site from an effect (`sites::placement`). A played site can open its own
 //!   site-Genesis prompts, so the minion's entry batch is parked on
 //!   `SiteFollowUp::TriggeredEntry` until `finish_site_play` has cleared them.
 //! - Searching zones for a card and summoning it (`Prompt::Find`, `Prompt::Place`).
@@ -13,21 +13,20 @@
 //! Cards: Emberleaf Dryad, Reed Cord Measurer, Frontier Settlers, Adept
 //! Illusionist, Brother Knight, Apostles of Thamariel and Cauldron Crones.
 
-use crate::generated_rule_permissions::SitePlacement;
 use smallvec::SmallVec;
 
 use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, PromptReply, SearchPick, CemeteryCard, PullApartSource, DeckChoice, check_state_based_with, Activation};
+use crate::engine::{Action, PromptReply, SearchPick, CemeteryCard, DeckChoice, check_state_based_with, Activation};
 use crate::generated_cards::{ANGEL_MINION_TYPE, MINION_TYPES};
-use crate::grid::{Loc, Region, adjacent_area, bit, nearby_mask};
+use crate::grid::{Loc, Region};
 use crate::casting::minion::{effect_locations, for_each_location, nearby_effect_locations};
 use crate::movement::MovePath;
-use crate::catalog::rift::{RiftDirection, RiftShift};
-use crate::sites::play::{SiteFollowUp, is_mirror};
-use crate::state::{GameState, Phase, PlayerId, Site, Unit};
+use crate::sites::placement::{Anchor, SitePlay, Spot};
+use crate::sites::play::SiteFollowUp;
+use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::summon::{Arrival, EntryBatch, MinionEntry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,138 +141,17 @@ fn open(state: &mut GameState, prompt: Prompt) {
 
 // --- Site play from an effect ---
 
-/// The Avatar used to quote hand placements. It stays usable when tapped, because the effect
-/// does not need the Avatar's own site action.
-pub(crate) fn quoting_avatar(state: &GameState, player: PlayerId) -> Option<Unit> {
-    let mut avatar = *state.avatar_of(player)?;
-    avatar.tapped = false;
-    avatar.silenced = false;
-    avatar.disabled = false;
-    avatar.court_disabled = false;
-    avatar.location_disabled = false;
-    avatar.cage_disabled = false;
-    Some(avatar)
-}
-
-/// Squares a Mirror Realm played from the atlas can copy: nearby sites that could sit at `sq`.
-pub(crate) fn atlas_mirror_sources(state: &GameState, sq: u8) -> impl Iterator<Item = u8> + '_ {
-    let nearby = nearby_mask(sq, state.edges_connected()) & !bit(sq);
-    geometry::squares(nearby).filter(move |&source| {
-        state.sites[usize::from(source)].is_some_and(|site| {
-            crate::sites::play::preserves_void(state, site.card, sq)
-        })
-    })
-}
-
-/// Squares next to `at` the top site of the atlas may be played to: Rubble, and voids when
-/// `voids` is set. A Mirror Realm on top is offered once per nearby site it can copy.
-fn atlas_plays(state: &GameState, player: PlayerId, at: u8, voids: bool) -> Vec<Action> {
-    let mut out = Vec::new();
-    let Some(&top) = state.players[usize::from(player)].atlas.last() else { return out };
-    if state.has_no_atlas(player) || top.def().card_type != CardType::Site {
-        return out;
-    }
-    let area = adjacent_area(at, state.edges_connected());
-    for sq in geometry::squares(area) {
-        let open = match state.sites[usize::from(sq)] {
-            Some(site) => site.replaceable_rubble(),
-            None => voids,
-        };
-        if !open
-            || crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
-            || (!is_mirror(top) && !crate::sites::play::preserves_void(state, top, sq))
-        {
-            continue;
-        }
-        if is_mirror(top) {
-            out.extend(atlas_mirror_sources(state, sq).map(|source_sq| Action::PlaySiteCopy {
-                hand_idx: None,
-                sq,
-                source_sq,
-            }));
-        } else {
-            out.push(Action::AvatarPlayAtlasSite { sq });
-        }
-    }
-    out
-}
-
-/// Seams next to `unit` where the top site of the atlas can go: a Rift Valley, or a Mirror Realm
-/// that copies one.
-fn atlas_rifts(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activation> {
-    let area = adjacent_area(unit.sq, state.edges_connected());
-    match state.players[usize::from(player)].atlas.last() {
-        Some(&top) if is_mirror(top) => crate::sites::play::mirror_shifts_in(state, area, Some(*unit))
-            .flat_map(|(sq, direction, sources)| geometry::squares(sources).map(move |source| {
-                Activation::PlayAtlasInRift { sq, direction, copy_from: Some(source) }
-            }))
-            .collect(),
-        Some(top) if top.placement() == Some(SitePlacement::OpenRift) => crate::catalog::rift::legal_shifts(state, area, Some(*unit))
-            .map(|(sq, direction)| Activation::PlayAtlasInRift { sq, direction, copy_from: None })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> Vec<Action> {
     if rule == SiteRule::Dryad {
-        return atlas_plays(state, player, at, false);
+        return SitePlay::onto_rubble(state, player, at).atlas_plays(state).into_iter().map(|spot| spot.action(None)).collect();
     }
-    let mut out = Vec::new();
-    let seat = &state.players[usize::from(player)];
-    if let Some(avatar) = quoting_avatar(state, player) {
-        crate::sites::play::offer_hand_sites(state, player, &avatar, state.legal_site_mask(player), &mut out);
-    }
+    let mut out: Vec<Action> = SitePlay::anywhere(state, player).hand_plays(state, |_| true)
+        .into_iter().map(|(hand_idx, spot)| spot.action(Some(hand_idx))).collect();
     crate::sites::play::offer_collection_sites(state, player, &mut out);
-    if !seat.atlas.is_empty() && !state.has_no_atlas(player) {
+    if !state.players[usize::from(player)].atlas.is_empty() && !state.has_no_atlas(player) {
         out.push(Action::AvatarDrawSite);
     }
     out
-}
-
-/// Play a site from hand or from the top of the atlas, shifting a row first for a Rift Valley
-/// and copying a nearby site for a Mirror Realm. The caller finishes the site play.
-pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    let (hand_idx, sq, rift, mirror) = match action {
-        Action::AvatarPlaySite { hand_idx, sq } => (Some(hand_idx), sq, None, None),
-        Action::AvatarPlayAtlasSite { sq } => (None, sq, None, None),
-        Action::PullApart { source: PullApartSource::Site { hand_idx, copy_from }, sq, direction } =>
-            (hand_idx, sq, Some(direction), copy_from),
-        Action::PlaySiteCopy { hand_idx, sq, source_sq } => (hand_idx, sq, None, Some(source_sq)),
-        _ => return,
-    };
-    let seat = usize::from(player);
-    let card = match hand_idx {
-        Some(index) => state.players[seat].hand[index],
-        None => *state.players[seat].atlas.last().expect("offered atlas site"),
-    };
-    let mut site = Site::played(card, player, sq);
-    if let Some(source_sq) = mirror {
-        let source = state.sites[usize::from(source_sq)].expect("offered Mirror Realm source");
-        site = crate::sites::play::mirror_copy(card, player, sq, source);
-        TraceHit::record::<TRACE>(trace, site.card, player, HookKind::SiteCopy);
-    }
-    let shift = rift.map(|direction: RiftDirection| RiftShift::plan(state, sq, direction).expect("offered Rift Valley shift"));
-    match hand_idx {
-        Some(index) => crate::sites::play::take_site_from_hand(&mut state.players[seat], index, &site),
-        None => {
-            let (_, known) = state.players[seat].take_atlas_top().expect("offered atlas site");
-            if site.face_down.is_some() {
-                site.trap_revealed = known;
-            }
-        }
-    }
-    if let Some(shift) = shift {
-        shift.apply::<TRACE>(state, player, trace);
-    }
-    crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
-    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
 }
 
 fn do_site_action<const TRACE: bool, R: ScriptRegistry>(
@@ -288,9 +166,9 @@ fn do_site_action<const TRACE: bool, R: ScriptRegistry>(
     } else if let Action::PlayCollectionSite { card, sq } = action {
         state.genesis_zones.hold = true;
         crate::sites::play::replace_with_collection_site::<TRACE, R>(state, player, card, sq, registry, trace);
-    } else {
+    } else if let Some((hand_idx, spot)) = Spot::of(action) {
         state.genesis_zones.hold = true;
-        play_site::<TRACE, R>(state, player, action, registry, trace);
+        spot.play::<TRACE, R>(state, player, hand_idx, registry, trace);
     }
 }
 
@@ -906,32 +784,19 @@ fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bo
     {
         return false;
     }
-    let area = adjacent_area(unit.sq, state.edges_connected());
-    geometry::squares(area).any(|sq| {
-        let open = match state.sites[usize::from(sq)] {
-            Some(site) => site.replaceable_rubble(),
-            None => true,
-        };
-        open && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
-    }) || crate::catalog::rift::legal_shifts(state, area, Some(*unit)).next().is_some()
+    SitePlay::adjacent_to(state, player, Anchor::Unit(*unit)).has_room()
 }
 
 fn settlers_plays(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activation> {
-    let mut out = Vec::new();
     if !settlers_public_ready(state, player, unit) {
-        return out;
+        return Vec::new();
     }
-    for action in atlas_plays(state, player, unit.sq, true) {
-        match action {
-            Action::AvatarPlayAtlasSite { sq } => out.push(Activation::PlayAtlas { sq, copy_from: None }),
-            Action::PlaySiteCopy { sq, source_sq, .. } => {
-                out.push(Activation::PlayAtlas { sq, copy_from: Some(source_sq) });
-            }
-            _ => {}
-        }
-    }
-    out.extend(atlas_rifts(state, player, unit));
-    out
+    SitePlay::adjacent_to(state, player, Anchor::Unit(*unit)).atlas_plays(state).into_iter()
+        .map(|Spot { sq, copy_from, direction }| match direction {
+            Some(direction) => Activation::PlayAtlasInRift { sq, direction, copy_from },
+            None => Activation::PlayAtlas { sq, copy_from },
+        })
+        .collect()
 }
 
 pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
@@ -1008,20 +873,16 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     // Reveal and play the topmost site. The Settlers move there afterwards and lose the ability.
-    let (sq, play) = match ability {
-        Activation::PlayAtlas { sq, copy_from: Some(source_sq) } => (sq, Action::PlaySiteCopy { hand_idx: None, sq, source_sq }),
-        Activation::PlayAtlas { sq, copy_from: None } => (sq, Action::AvatarPlayAtlasSite { sq }),
-        Activation::PlayAtlasInRift { sq, direction, copy_from } => {
-            let source = PullApartSource::Site { hand_idx: None, copy_from };
-            (sq, Action::PullApart { source, sq, direction })
-        }
+    let spot = match ability {
+        Activation::PlayAtlas { sq, copy_from } => Spot { sq, copy_from, direction: None },
+        Activation::PlayAtlasInRift { sq, direction, copy_from } => Spot { sq, copy_from, direction: Some(direction) },
         _ => unreachable!("offered atlas placement"),
     };
     state.genesis_zones.settlers_spent.push(source_id);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
     TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
-    state.site_follow_up = Some(SiteFollowUp::SettlersEntry { unit: source_id, sq });
-    play_site::<TRACE, R>(state, player, play, registry, trace);
+    state.site_follow_up = Some(SiteFollowUp::SettlersEntry { unit: source_id, sq: spot.sq });
+    spot.play::<TRACE, R>(state, player, None, registry, trace);
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
     Ok(())
 }

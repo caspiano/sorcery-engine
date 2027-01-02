@@ -1126,22 +1126,9 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::PlayCollectionSite { card, sq } => {
             site_play::play_collection_site::<TRACE, R>(state, player, card, sq, registry, trace)?;
         }
-        Action::AvatarPlaySite { hand_idx, sq } => {
-            let av_id = state.players[player as usize].avatar_unit_id;
-            let av_idx = state.unit_index(av_id).ok_or("no avatar")?;
-            let avatar = state.units[av_idx];
-            let card = site_play::validate_hand_site(state, player, &avatar, hand_idx, sq)?;
-            site_play::commit_site_play::<TRACE, R>(
-                state, &avatar, Some(hand_idx), crate::state::Site::played(card, player, sq),
-                None, registry, trace,
-            );
-        }
-        Action::PlaySiteCopy { hand_idx, sq, source_sq } => {
-            let placement = site_play::MirrorPlacement { sq, source_sq, direction: None };
-            site_play::play_mirror::<TRACE, R>(state, player, hand_idx, placement, registry, trace)?;
-        }
-        Action::AvatarPlayAtlasSite { sq } => {
-            site_play::play_from_atlas::<TRACE, R>(state, player, sq, registry, trace)?;
+        Action::AvatarPlaySite { .. } | Action::PlaySiteCopy { .. } | Action::AvatarPlayAtlasSite { .. } => {
+            let (hand_idx, spot) = crate::sites::placement::Spot::of(action).expect("a site play");
+            site_play::play_avatar_site::<TRACE, R>(state, player, hand_idx, spot, registry, trace)?;
         }
         Action::PullApart { source, sq, direction } => {
             crate::catalog::rift::pull_apart::<TRACE, R>(state, player, source, sq, direction, registry, trace)?;

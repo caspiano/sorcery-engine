@@ -14,6 +14,7 @@ use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail, step_legal};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit, sq_of, xy_of};
 use crate::casting::minion::{REGIONS, effect_locations};
 use crate::movement::{ForcedMoves, protected_from_forced_move, steps_from};
+use crate::sites::placement::{Anchor, SitePlay, Spot};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
@@ -49,6 +50,8 @@ pub(crate) enum Ask {
     Loc,
     Pair,
     Card,
+    /// How to play a site from hand.
+    Site,
     CemeteryMinion,
     /// Which way an artifact faces, such as Sentinel Trap.
     Facing,
@@ -97,6 +100,8 @@ struct Run {
     locs: Vec<Loc>,
     pairs: Vec<(u16, Loc)>,
     cards: Vec<CardId>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    sites: Vec<Action>,
     /// Corpses dealt face up so far: site, card, owner (Corpse Explosion).
     dealt: Vec<(u8, CardId, PlayerId)>,
     allow_done: bool,
@@ -387,6 +392,7 @@ impl AccessPayload for Prompt {
                 run.pairs.iter().for_each(|&(id, at)| offer(Action::ChooseGenesisTarget { id: Some(id), at: Some(at) }))
             }
             Ask::Card => run.cards.iter().for_each(|&card| offer(Action::ChooseCard { card: Some(card) })),
+            Ask::Site => run.sites.iter().for_each(|&play| offer(play)),
             Ask::Facing => crate::grid::CardinalDirection::ALL.into_iter()
                 .for_each(|direction| offer(Action::ChooseDirection { direction })),
             Ask::CemeteryMinion => {
@@ -489,6 +495,7 @@ fn new_run(ctx: EffectCtx, kind: ProgramId, zone: Option<FinalZone>) -> Run {
         locs: Vec::new(),
         pairs: Vec::new(),
         cards: Vec::new(),
+        sites: Vec::new(),
         dealt: Vec::new(),
         allow_done: false,
         chosen: Vec::new(),
@@ -849,11 +856,6 @@ fn can_submerge(state: &GameState, run: &Run, water: u8) -> bool {
         && state.thresholds_of(run.ctx.controller).meets(wanted)
         && state.terrain_masks().locations(Region::Underwater) & bit(run.ctx.sq) != 0
         && state.next_id != 0
-}
-
-fn open_for_site(state: &GameState, sq: u8) -> bool {
-    state.sites[usize::from(sq)].is_none_or(|site| site.replaceable_rubble())
-        && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
 }
 
 fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
@@ -1657,60 +1659,46 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 Side::Controller => controller,
             };
             run.taken += 1;
-            let wrap = state.terrain_masks().wrap;
-            let open: Vec<u8> =
-                geometry::squares(crate::grid::adjacent_mask(run.ctx.sq, wrap) & !crate::grid::bit(run.ctx.sq))
-                    .filter(|&sq| open_for_site(state, sq))
-                    .collect();
-            let mut pairs: Vec<(u16, Loc)> = Vec::new();
-            let hand = &state.players[usize::from(player)].hand;
-            for (index, &card) in hand.iter().enumerate() {
-                if card.def().card_type != crate::cards::CardType::Site
-                    || hand[..index].contains(&card)
-                    || !plain_site(card)
-                {
-                    continue;
-                }
-                pairs.extend(open.iter()
-                    .filter(|&&sq| crate::sites::play::preserves_void(state, card, sq))
-                    .map(|&sq| (index as u16, Loc { sq, region: crate::grid::Region::Surface })));
-            }
-            if pairs.is_empty() {
+            run.sites = SitePlay::adjacent_to(state, player, Anchor::Site(run.ctx.sq)).hand_plays(state, |_| true).into_iter()
+                // The row that the Road is in stays together.
+                .filter(|(_, spot)| spot.direction.is_none())
+                .map(|(hand_idx, spot)| match spot.action(Some(hand_idx)) {
+                    Action::AvatarPlaySite { hand_idx, sq } => Action::ChooseGenesisTarget {
+                        id: Some(hand_idx as u16), at: Some(Loc { sq, region: crate::grid::Region::Surface }),
+                    },
+                    play => play,
+                })
+                .collect();
+            if run.sites.is_empty() {
                 run.stage -= 1;
                 return Flow::Again;
             }
-            run.pairs = pairs;
             run.asker = player;
             run.allow_done = true;
             run.target = u16::from(player);
-            Flow::Ask(Ask::Pair)
+            Flow::Ask(Ask::Site)
         }
         Op::PlayAdjacent => {
             run.stage -= 2;
+            run.sites.clear();
             let player = run.target as PlayerId;
-            let Some((index, at)) = picked_pair(run) else { return Flow::Again };
-            if !site_here(state, run)
-                || !open_for_site(state, at.sq)
-                || crate::grid::adjacent_mask(run.ctx.sq, state.terrain_masks().wrap) & bit(at.sq) == 0
-            {
-                return Flow::Again;
-            }
-            let seat = &state.players[usize::from(player)];
-            let Some(&card) = seat.hand.get(usize::from(index)) else { return Flow::Again };
-            if card.def().card_type != crate::cards::CardType::Site
-                || !plain_site(card) || !crate::sites::play::preserves_void(state, card, at.sq)
-            {
-                return Flow::Again;
-            }
-            let seat = &mut state.players[usize::from(player)];
-            let site = crate::state::Site::played(card, player, at.sq);
-            crate::sites::play::take_site_from_hand(seat, usize::from(index), &site);
-            crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
+            let (hand_idx, spot) = match run.answer.take() {
+                Some(Action::ChooseGenesisTarget { id: Some(hand_idx), at: Some(at) }) => {
+                    (usize::from(hand_idx), Spot::plain(at.sq))
+                }
+                Some(action) => match Spot::of(action) {
+                    Some((Some(hand_idx), spot)) => (hand_idx, spot),
+                    _ => return Flow::Again,
+                },
+                None => return Flow::Again,
+            };
+            // The prompt listed every legal play, so the chosen one needs no second check.
+            spot.play::<TRACE, R>(state, player, Some(hand_idx), registry, trace);
             Flow::Again
         }
     }
 }
+
 fn ally_ids(state: &GameState, run: &Run, keep: impl Fn(&Unit) -> bool) -> Vec<u16> {
     allies(state, run.ctx.controller).filter(|unit| keep(unit)).map(|unit| unit.id).collect()
 }
@@ -1898,14 +1886,9 @@ pub(crate) fn site_genesis<const TRACE: bool, R: ScriptRegistry>(
     true
 }
 
+/// `step` has followed the site to its square.
 fn site_here(state: &GameState, run: &Run) -> bool {
     state.sites[usize::from(run.ctx.sq)].is_some_and(|site| site.card == run.ctx.source_card && !site.is_rubble)
-}
-
-/// Sites that can go onto an open square like any other. Most placement rules only add squares, such
-/// as Rift Valley's and Cornerstone's. Mirror Realm has to choose a site to copy.
-fn plain_site(card: CardId) -> bool {
-    card.placement() != Some(crate::generated_rule_permissions::SitePlacement::CopyNearby)
 }
 
 #[cfg(test)]
