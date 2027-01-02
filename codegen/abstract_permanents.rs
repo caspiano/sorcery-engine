@@ -88,7 +88,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
             EquipmentPermission::CastOnAnyUnit { include_avatar } => t.extend([
                 read(Selected, R::Type, Present)
                     .when(format!("eligible unit; Avatars allowed: {include_avatar}")),
-                write(Source, R::Equipment, Set).when("cast directly onto selected unit"),
+                write(Source, R::Equipment, Attach).when("cast directly onto selected unit"),
                 write(Source, R::Location, Set).when("selected unit's location"),
                 write(Source, R::Region, Set).when("selected unit's region"),
             ]),
@@ -152,7 +152,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
             ]);
         }
         "carried_by_beast" => t.push(
-            ongoing(Source, R::Equipment, Grant, Layer::Ability)
+            ongoing(Source, R::Equipment, Attach, Layer::Ability)
                 .when("may be carried by eligible Beast"),
         ),
         "Keywords::BEARER_TRUESIGHT" => t.push(
@@ -555,7 +555,7 @@ fn entry_choice(t: &mut Vec<Term>, rule: EntryChoice) {
                 [
                     write(Each, R::Location, Set).when("relocate to cage"),
                     write(Each, R::Region, Set).when("cage region"),
-                    write(Each, R::Equipment, Set).when("imprisoned by cage"),
+                    write(Each, R::Equipment, Attach).when("imprisoned by cage"),
                     write(Each, R::Tapped, Set),
                     write(Each, R::Disabled, Set)
                         .until(Lifetime::SourcePresent)

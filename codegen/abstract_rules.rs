@@ -1207,7 +1207,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
             TurnEvent::EndAttachIfAbandoned { diagonal } => t.extend([
                 read(Source, R::Equipment, Absent),
                 choice(Controller).at(reach(diagonal)),
-                write(Selected, R::Equipment, Grant),
+                write(Source, R::Equipment, Attach),
             ]),
             TurnEvent::EndDieUnlessAttacked { unless_fought } => {
                 t.push(read(Source, R::Attack, Absent).when(format!("fought={unless_fought}")));

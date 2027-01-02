@@ -46,6 +46,15 @@ fn abilities_say_what_they_do() {
         ("Into the Abyss#Cast/0", "Change Region Selected*, Move Selected*"),
         ("Bury#Cast/0", "Change Region Selected*"),
         ("Wildfire#EndOfTurn/0", "Damage 3 Each, Move Source, Destroy Source"),
+        // The artifact goes into the hands of a unit, or Tom does. The others pick something up.
+        ("Iron Shackles#Static/0", "Attach Source*"),
+        ("Just a Rock#Cast/0", "Banish Realm 1 Secondary, Attach Source"),
+        ("Magnetic Muzzle#EndOfTurn/0", "Attach Source"),
+        ("Sir Tom Thumb#Static/0", "Attach Source"),
+        ("Tabula Rasa#Cast/0", "Attach Source"),
+        ("Cage of Sidrak#Genesis/0", "Attach Each, Tap Each, Disable Each, Move Each"),
+        ("Lord of Greed#EndOfTurn/1", "Give Equipment Source"),
+        ("Thieving Magpie#Static/0", "Give Equipment Source"),
         // A Ward that stops the effect is not an effect. Breaking Wards is.
         ("Shatter#Cast/0", "Destroy Selected*, Kill Selected*"),
         ("Accursed Desert#Genesis/0", "Take Ward Each"),
@@ -110,6 +119,16 @@ fn abilities_say_what_they_do() {
     assert_eq!(about("Algae Bloom#Genesis/0", Verb::Raise), ["air", "earth", "fire"]);
     let skeletons = about("Army of the Dead#Trigger/0", Verb::Summon);
     assert!(skeletons.len() == 2 && skeletons[0] != skeletons[1], "{skeletons:?}");
+}
+
+/// An artifact has no hands, so what it does with equipment is attach.
+#[test]
+fn artifacts_attach_instead_of_carrying() {
+    let (_, report) = catalogue_report();
+    for (id, row) in &report.occurrences {
+        let carries = row.does.iter().any(|a| (a.verb, a.resource, a.role) == (Verb::Give, Some(Resource::Equipment), Role::Source));
+        assert!(!carries || row.ability.kind != "Artifact", "{id} carries something");
+    }
 }
 
 /// Finds effects that no verb covers.

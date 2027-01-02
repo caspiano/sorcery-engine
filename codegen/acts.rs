@@ -36,6 +36,8 @@ domain!(Verb {
     Control,
     Transform,
     Flood,
+    // Go into another card's hands. A card that picks something up is Give Equipment.
+    Attach,
     // Use an ability of a card that is already in the realm.
     Trigger,
     // Make a copy of a spell.
@@ -243,7 +245,10 @@ impl Steps<'_> {
             Verb::Kill => self.cause(step, |x| x.role == role && x.op == Op::Write(R::Existence, C::Remove)),
             _ => None,
         }.unwrap_or(step);
-        Act { verb, resource, role, targeted: self.targeted(role), quantity: t.quantity, step }
+        // An artifact that attaches itself targets the card that will carry it.
+        let targeted = self.targeted(role)
+            || verb == Verb::Attach && [Role::Selected, Role::Enemy, Role::Ally].into_iter().any(|r| self.targeted(r));
+        Act { verb, resource, role, targeted, quantity: t.quantity, step }
     }
 
     /// The step that caused this one: the closest match before it, or else the first match after it.
@@ -408,6 +413,7 @@ impl Steps<'_> {
             // Using an ability costs a unit its own Stealth.
             (R::Stealth, C::Clear | C::Remove) if self.has(Op::Listen(E::Activated))
                 && matches!(role, Role::Source | Role::Bearer | Role::Ally) => return None,
+            (_, C::Attach) => Verb::Attach,
             (R::Equipment | R::Cargo, C::Clear | C::Remove) if self.departs(role) => return None,
             // Using an ability costs an Avatar its Drop this turn.
             (R::Cargo, C::Prevent) if t.duration == Lifetime::Turn => return None,

@@ -122,7 +122,9 @@ domain!(Change {
     Grant,
     Reorder,
     Spend,
-    Create
+    Create,
+    // Put into another card's hands. Every other change to Equipment is about what a card carries.
+    Attach
 });
 domain!(Need {
     Present,

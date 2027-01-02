@@ -141,9 +141,7 @@ fn equipment(terms: &mut Vec<Term>, rule: EquipmentRule, key: &str) -> Option<bo
                 read(Enemy, R::Type, Present).when("minion eligible to bear this artifact"),
                 read(Enemy, R::Targetable, Present).when("visible enemy minion in the caster's region"),
                 read(Enemy, R::Region, Present).when("shares the spellcaster's region"),
-                ongoing(Enemy, R::Equipment, Grant, Layer::Ability)
-                    .when("additional conjure destination"),
-                write(Source, R::Equipment, Set).branch(Branch::Success)
+                ongoing(Source, R::Equipment, Attach, Layer::Ability).branch(Branch::Success)
                     .when("conjure directly onto eligible enemy minion without Ward"),
                 write(Source, R::Location, Set).when("enemy conjure recipient's location"),
             ]);
@@ -355,7 +353,7 @@ fn artifact(terms: &mut Vec<Term>, rule: ArtifactAbilitySpec) -> bool {
                 read(Selected, R::Equipment, Present).when("cast onto a unit carrying an artifact"),
                 transfer(Secondary, R::Realm, R::Banished, 1)
                     .when("artifact carried by selected unit"),
-                write(Source, R::Equipment, Set).when("cast into selected unit's hands"),
+                write(Source, R::Equipment, Attach).when("cast into selected unit's hands"),
                 write(Source, R::Location, Set).when("selected unit's location"),
             ]);
         }
