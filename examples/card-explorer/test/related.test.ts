@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { test as anyTest } from "bun:test";
 import { fold, closestNames } from "../src/data/names";
 import type { Card } from "../src/data/types";
 import { compile } from "../src/search/compile";
@@ -11,8 +12,10 @@ import {
   relatedTo,
   search,
   shortlist,
-  testWithExtra as test,
 } from "./helpers";
+
+// Bun only finds the tests of a file that imports `bun:test` itself.
+const test = anyTest.skipIf(!related.duels);
 
 const answer = (threat: string, name: string) => relatedTo("counters", threat).get(name);
 const answers = (threat: string) => [...relatedTo("counters", threat).keys()];
@@ -32,7 +35,7 @@ test("related-card terms combine with other filters", () => {
   checkSearch("with:Shellycoat", { finds: ["The Faerie Queene"], misses: ["Shellycoat"] });
   checkSearch('similar:"Coy Nixie"', { finds: ["Guile Sirens"] });
   for (const name of search('with:"Coy Nixie" type:site')) assert.equal(cardOf(name).type, "Site");
-  checkSearch("with:picked", { finds: ["The Faerie Queene"], misses: shortlist });
+  checkSearch("with:deck", { finds: ["The Faerie Queene"], misses: shortlist });
   for (const { rate, usual, players, score, reason } of relatedTo("with", "Coy Nixie").values()) {
     assert(rate! >= usual! || !score);
     assert(rate! <= 100 && players! >= 6);
@@ -142,7 +145,7 @@ test("counters cover avatars and the shortlist", () => {
       assert.match(answer(avatar, rival)!.reason, /^Won \d+% of \d+ recorded games/);
     }
   }
-  const forPicks = relatedTo("counters", "picked", ["Coy Nixie", "Maelström"]);
+  const forPicks = relatedTo("counters", "deck", ["Coy Nixie", "Maelström"]);
   assert(forPicks.get("Craterize")!.reason.startsWith("Answers 2 of 2"));
 });
 

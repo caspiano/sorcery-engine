@@ -1,6 +1,15 @@
 /* What the engine says a card does */
-.evidence {
+.what,
+.ability {
   font-size: 12px;
+}
+.rules .more {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rules .more:hover {
+  color: var(--accent);
 }
 .ability {
   margin-top: 6px;
@@ -21,15 +30,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  padding: 4px 0 4px 90px;
+  padding: 4px 0 4px 104px;
   border-top: 1px solid var(--line);
 }
 .aside small {
-  width: 78px;
-  margin-left: -90px;
+  width: 92px;
+  margin-left: -104px;
 }
 .raw {
   margin-top: 4px;
+}
+.raw > summary::before {
+  content: "+ ";
+}
+.raw[open] > summary::before {
+  content: "− ";
 }
 .term {
   display: grid;

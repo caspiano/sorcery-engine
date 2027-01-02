@@ -1,9 +1,9 @@
 import type { Row } from "../data/types";
 import { rowOf } from "./catalogue";
-import { createCardRow, createPicture } from "./card-view";
+import { createCardHeading, createCardText, createPicture } from "./card-view";
 import { byId, create } from "./dom";
 import { createRelatedPanel } from "./related-panel";
-import { narrowScreen, state } from "./state";
+import { state } from "./state";
 
 /* The card dialog. Previous and next walk through the current results. */
 
@@ -35,15 +35,11 @@ export function openCard(row: Row, from: Row[] = []) {
   trail = from;
   const { card } = row;
   const whole = rowOf(card.name);
-  const details = createCardRow(whole);
-  byId("zoomBody").replaceChildren(
-    card.art ? createPicture(card) : create("div", card.name, "thumb"),
-    details,
-    createRelatedPanel(card, followTo),
-  );
-  if (!narrowScreen.matches && whole.abilities[0].hook !== "-") {
-    details.querySelector<HTMLDetailsElement>(".evidence")!.open = true;
-  }
+  byId("zoomTitle").replaceChildren(...createCardHeading(whole));
+  const text = create("div");
+  text.append(...createCardText(whole), createRelatedPanel(card, followTo));
+  const body = byId("zoomBody");
+  body.replaceChildren(card.art ? createPicture(card) : create("div", card.name, "face"), text);
 
   const back = byId("zoomBack");
   back.hidden = !trail.length;
@@ -54,12 +50,12 @@ export function openCard(row: Row, from: Row[] = []) {
   byId<HTMLButtonElement>("zoomPrev").disabled = position < 1;
   byId<HTMLButtonElement>("zoomNext").disabled = position < 0 || position >= last;
   if (!dialog.open) dialog.showModal();
+  body.scrollTop = 0;
 }
 
 /** Opens a related card and leaves a way back. */
 function followTo(name: string) {
   openCard(rowOf(name), [...trail, rowOf(shown!.card.name)]);
-  dialog.scrollTop = 0;
 }
 
 function walk(step: number) {

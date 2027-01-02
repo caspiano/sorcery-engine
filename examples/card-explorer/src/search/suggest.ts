@@ -335,7 +335,7 @@ function indexValues(rows: Row[], ideas: SuggesterOptions["ideas"]): ValueIndex 
     }
   };
 
-  const printedFields = cardFields.filter((field) => field !== "text" && field !== "picked");
+  const printedFields = cardFields.filter((field) => !["text", "in", "picked"].includes(field));
   rows.forEach((row, i) => {
     addAll(printedFields, row.fields, i);
     for (const { terms } of row.seen) for (const term of terms) addAll(effectFields, term, i);

@@ -49,7 +49,7 @@ function rankingFor(query: string): Ranking | null {
 }
 
 const isDeck = ({ field, value }: Ranking) =>
-  (field === "with" || field === "counters") && fold(value) === "picked";
+  (field === "with" || field === "counters") && /^(deck|picked)$/.test(fold(value));
 
 /** Puts another term in place of the one that ranks the results. */
 const replaceTerm = ({ text }: Ranking, field: string, value: string) =>

@@ -33,7 +33,7 @@ type Found = [name: string, card: RelatedCard];
 type Repaint = (focus: string) => void;
 
 export function createRelatedPanel(card: Card, openRelated: (name: string) => void) {
-  const panel = create("div");
+  const panel = create("section");
   panel.id = "related";
   const repaint: Repaint = (focus) => {
     panel.replaceChildren(...createContent(card, repaint, openRelated));
@@ -107,7 +107,7 @@ function nothingFoundText(card: Card, hidden: number): string {
 }
 
 function createRelationTabs(repaint: Repaint) {
-  const tabs = create("div", null, "actions tabs");
+  const tabs = create("div", null, "actions tabs relations");
   for (const { field, label } of relationTabs) {
     const tab = button(label, () => {
       chosen.relation = field;

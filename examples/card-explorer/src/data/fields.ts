@@ -5,7 +5,7 @@ const list = (names: string) => names.trim().split(/\s+/);
 /** Fields of a card, an ability, and one engine term of an ability. */
 export const cardFields = list(`
   name text word type rarity cost power attack defense life element elements air earth fire water
-  subtype keyword set hits removes owned picked
+  subtype keyword set hits removes owned in picked
 `);
 export const abilityFields = list("hook binding checkpoint coverage consumer ability");
 export const termFields = list(`

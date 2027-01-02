@@ -14,7 +14,12 @@
   min-width: 26px;
   text-align: center;
 }
-.step[data-n="0"] output {
+/* Only + until the card is in the deck. */
+.step[data-n="0"] > :not(:last-child) {
+  visibility: hidden;
+}
+.step[data-n="0"] button:not(:hover) {
+  background: none;
   color: var(--muted);
 }
 /* Cards in the deck stand out in the results. */
@@ -37,6 +42,17 @@
   gap: 10px;
   min-height: 0;
 }
+#deck {
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+}
+/* Fills the height, so the buttons at the bottom stay in one place. */
+#deck:not(:has(#deckBody[hidden])) {
+  height: calc(100vh - 28px);
+}
+#deckBody {
+  flex: 1;
+}
 #deck h2 {
   margin: 0;
 }
@@ -44,19 +60,44 @@
   min-height: 26px;
   padding: 2px 8px;
 }
+#deck > .line .actions {
+  gap: 0;
+  margin-right: -8px;
+}
+#deck > .line .actions button:not(:hover, [aria-expanded="true"]) {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+#deckNote {
+  max-height: 72px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 #deckNote:empty,
 #deckElements:empty {
   display: none;
 }
-#paste button {
+#import .actions {
   margin-top: 6px;
 }
-#deckElements {
-  font-size: 12px;
+#importText {
+  display: block;
+  resize: vertical;
+}
+
+/* The curve, with what the elements ask for beside it */
+#deckFacts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: end;
+  font-size: 11px;
 }
 #deckElements div {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr auto auto;
+  white-space: nowrap;
   gap: 8px;
 }
 #deckElements b {
@@ -68,6 +109,10 @@
 }
 #deckElements .over {
   color: var(--bad);
+}
+#deckFind {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
 #deckTabs {
@@ -90,6 +135,7 @@
   border-color: var(--accent);
 }
 #deckView {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -97,22 +143,54 @@
   scrollbar-color: var(--edge) transparent;
   font-size: 12px;
 }
-#deckView h3 {
+#deckView h3,
+#deckView h4 {
   display: flex;
   justify-content: space-between;
-  padding-right: 6px;
+  margin: 0;
+  padding: 3px 6px 3px 0;
   font-size: 12px;
+  font-weight: 400;
+}
+/* Stays in view while its cards scroll past. */
+#deckView h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
   color: var(--accent);
 }
-#deckView > * ~ h3 {
-  margin-top: 14px;
+/* In line with the copies of each card, between − and + */
+#deck:not(.packing) #deckView :is(h3, h4) small {
+  width: 26px;
+  margin-right: 20px;
+  text-align: center;
 }
-#deckView .line {
-  flex-wrap: nowrap;
+#deckView > * ~ h3 {
+  margin-top: 12px;
+}
+#deckView h4 {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.pick {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
   border-top: 1px solid var(--hair);
 }
-#deckView .step {
-  margin: 2px 0;
+.pick > small {
+  text-align: right;
+}
+.pick:hover {
+  background: var(--surface);
+}
+/* The number is enough until somebody wants to change it. */
+@media (hover: hover) {
+  .pick:not(:hover, :focus-within) .step button {
+    opacity: 0;
+  }
 }
 
 /* A bar as long as its share of the most common value */
@@ -148,4 +226,39 @@
 .synergy small {
   width: 40px;
   margin-left: -52px;
+}
+
+@media (max-width: 1000px) {
+  #deck {
+    padding-left: 0;
+    border: 0;
+  }
+  #deck:not(:has(#deckBody[hidden])) {
+    height: calc(100dvh - 120px);
+  }
+}
+
+/* Packing: only the list, to tick off */
+.packing :is(#deckFacts, #deckTabs, #deckFind, #deckImport, #deckCopy, #deckClear) {
+  display: none;
+}
+.pack {
+  display: grid;
+  grid-template-columns: auto 20px minmax(0, 1fr);
+  gap: 8px;
+  min-height: 30px;
+  border-top: 1px solid var(--hair);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pack b {
+  font-weight: 400;
+  text-align: right;
+}
+.pack:hover {
+  background: var(--surface);
+}
+.pack:has(:checked) {
+  color: var(--muted);
+  text-decoration: line-through;
 }

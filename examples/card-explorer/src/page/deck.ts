@@ -1,7 +1,7 @@
 import { capitalise } from "../data/names";
 import type { Card, Row } from "../data/types";
 import type { Synergy } from "../related/synergies";
-import { deckParts, formatDecklist, parseDecklist } from "../search/decklist";
+import { deckParts, formatDecklist } from "../search/decklist";
 import { quote } from "../search/syntax";
 import { resetSuggestions } from "./autocomplete";
 import { openCard } from "./card-dialog";
@@ -9,7 +9,6 @@ import {
   abilityRows,
   cardOf,
   cardRows,
-  findCard,
   hasCollection,
   related,
   relatedCards,
@@ -17,7 +16,9 @@ import {
 } from "./catalogue";
 import { renderCurve } from "./curve";
 import { button, byId, create, plural, setPressed } from "./dom";
+import { setUpImport, showImport } from "./deck-import";
 import { valueName } from "./field-names";
+import { clearPacked, createPackLine, packedCopies, readPacked } from "./packing";
 import { createStepper, onPicksChange, setPicks, setUpPicks } from "./picks";
 import { setSelect } from "./select-menu";
 import { renderPage, searchBox, setQuery, state, valuesOf } from "./state";
@@ -28,22 +29,21 @@ type Tab = "cards" | "abilities" | "synergies";
 
 const view = byId("deckView");
 const note = byId("deckNote");
-const pasteBox = byId<HTMLTextAreaElement>("pasteText");
 const tabs = [...byId("deckTabs").children] as HTMLButtonElement[];
 let tab: Tab = "cards";
-/** What Undo goes back to, after the deck was cleared or a list was pasted. */
+/** While packing, the panel is only a list to tick off. */
+let packing = false;
+/** What Undo goes back to, after the deck was cleared or another one imported. */
 let previous: Map<string, number> | null = null;
 
 export function setUpDeck() {
   byId("deckFit").onclick = showFittingCards;
   byId("deckPartners").hidden = !related.with;
-  byId("deckPartners").onclick = () => setQuery("with:picked" + (hasCollection ? " owned>0" : ""));
+  byId("deckPartners").onclick = () => setQuery("with:deck" + (hasCollection ? " owned>0" : ""));
   byId("deckCounters").hidden = !related.duels;
-  byId("deckCounters").onclick = () => setQuery("counters:picked");
+  byId("deckCounters").onclick = () => setQuery("counters:deck");
 
   byId("deckCopy").onclick = copyList;
-  byId("deckPaste").onclick = () => showPasteBox(byId("paste").hidden);
-  byId("pasteAdd").onclick = addPastedList;
   byId("deckClear").onclick = () => replaceDeck(new Map(), "Cleared");
   byId("deckUndo").onclick = () => setPicks(previous!);
   for (const button of tabs) {
@@ -52,13 +52,48 @@ export function setUpDeck() {
       renderTab();
     };
   }
+  byId("deckPack").onclick = () => {
+    packing = !packing;
+    renderDeck("");
+  };
+  setUpImport(replaceDeck);
+  readPacked();
   onPicksChange(renderDeck);
   setUpPicks();
+  setUpToggle();
+}
+
+const openKey = "card-explorer-deck-open";
+
+/** On a wide page the deck stays out of the way until somebody opens it. */
+function setUpToggle() {
+  const toggle = byId("deckToggle");
+  const show = (open: boolean) => {
+    document.body.classList.toggle("building", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.onclick = () => {
+    const open = !document.body.classList.contains("building");
+    show(open);
+    try {
+      localStorage.setItem(openKey, String(open));
+    } catch {
+      // The choice then lasts until the page is closed.
+    }
+  };
+  let wasOpen = true;
+  try {
+    wasOpen = localStorage.getItem(openKey) !== "false";
+  } catch {
+    // Without storage there is no saved deck to open either.
+  }
+  show(state.picks.size > 0 && wasOpen);
 }
 
 /** Changes the whole deck at once, which can be undone. */
 function replaceDeck(picks: Map<string, number>, text: string) {
   const before = state.picks;
+  clearPacked();
   setPicks(picks, text);
   previous = before;
   byId("deckUndo").hidden = false;
@@ -76,26 +111,33 @@ const copiesOf = (picks: Pick[]) => picks.reduce((total, { count }) => total + c
 
 function renderDeck(text: string) {
   for (const row of [...cardRows, ...abilityRows]) {
-    row.fields.picked = state.picks.get(row.card.name) ?? 0;
+    const copies = state.picks.get(row.card.name) ?? 0;
+    row.fields.picked = copies;
+    row.fields.in = copies ? ["deck"] : [];
   }
   previous = null;
   const picks = picksInDeck();
   const total = copiesOf(picks);
+  packing &&= total > 0;
+  byId("deckPack").textContent = packing ? "Done" : "Pack";
+  byId("deck").classList.toggle("packing", packing);
 
-  byId("deckCount").textContent = total ? `Deck · ${plural(total, "card")}` : "Deck";
-  const panelButton = document.querySelector("#panels [data-panel=deck]")!;
-  panelButton.textContent = total ? `Deck ${total}` : "Deck";
+  byId("deckCount").textContent = total ? plural(total, "card") : "Deck";
+  for (const button of document.querySelectorAll("#deckToggle, #panels [data-panel=deck]")) {
+    button.textContent = total ? `Deck ${total}` : "Deck";
+    button.classList.toggle("filled", total > 0);
+  }
   const missing = picks.reduce(
     (sum, { card, count }) => sum + Math.max(0, count - (card.owned ?? count)),
     0,
   );
-  const hint = total ? "" : "Add cards with + or paste a list.";
+  const hint = total ? "" : "Add cards with +, or import a deck.";
   note.textContent = [text, missing && `${missing} not owned`, hint].filter(Boolean).join(" · ");
 
   byId("deckBody").hidden = !total;
   byId("deckUndo").hidden = true;
-  byId("deckCopy").hidden = byId("deckClear").hidden = !total;
-  if (!total) showPasteBox(true, { focus: false });
+  for (const id of ["deckPack", "deckCopy", "deckClear"]) byId(id).hidden = !total;
+  showImport(!total, { focus: false });
 
   renderCurve(
     byId("deckCurve"),
@@ -110,7 +152,7 @@ function renderDeck(text: string) {
   fitOption.hidden = !total;
   if (!total && fitOption.selected) setSelect("sort", "name");
   // The results depend on the deck only if the query asks for it.
-  if (/\bpicked\b/i.test(searchBox.value)) {
+  if (/\bpicked\b|[:=]"?deck\b/i.test(searchBox.value)) {
     resetSuggestions();
     renderPage();
   }
@@ -126,7 +168,7 @@ function showFittingCards() {
   const unused = elements.filter(
     (element) => !(sites.length ? sites : cards).some((card) => thresholdOf(card, element)),
   );
-  const query = ["picked:0"];
+  const query = ["!in:deck"];
   if (hasCollection) query.push("owned>0");
   if (cards.some((card) => card.type === "Avatar")) query.push("!type:Avatar");
   // Before the first card with an element, every element is still possible.
@@ -155,6 +197,11 @@ function renderElements(picks: Pick[]) {
 }
 
 function renderTab() {
+  if (packing) {
+    renderCards();
+    renderPacked();
+    return;
+  }
   for (const button of tabs) setPressed(button, button.dataset.tab === tab);
   if (tab === "cards") {
     renderCards();
@@ -168,33 +215,61 @@ function renderTab() {
 
 /** Rebuilds the list only when its cards change, so repeated clicks keep the keyboard focus. */
 function renderCards() {
-  const names = [...state.picks.keys()].sort((a, b) => a.localeCompare(b));
-  const key = JSON.stringify(names);
+  const names = [...state.picks.keys()].sort(
+    (a, b) => (cardOf(a).cost ?? 0) - (cardOf(b).cost ?? 0) || a.localeCompare(b),
+  );
+  const key = JSON.stringify([packing, names]);
   if (view.dataset.key !== key) {
     view.dataset.key = key;
+    counts.clear();
     view.replaceChildren(
       ...deckParts.flatMap(({ title, holds }) => {
         const rows = names.map(rowOf).filter((row) => holds(row.card));
         if (!rows.length) return [];
-        const heading = create("h3", title + " ");
-        heading.append(create("small"));
-        heading.dataset.part = title;
-        return [heading, ...rows.map(createLine)];
+        return [createHeading("h3", title, holds), ...createLines(rows)];
       }),
     );
   }
-  for (const { title, holds } of deckParts) {
-    const count = view.querySelector(`[data-part="${title}"] small`);
-    if (count)
-      count.textContent = String(copiesOf(picksInDeck().filter(({ card }) => holds(card))));
+  const picks = picksInDeck();
+  for (const [count, holds] of counts) {
+    count.textContent = String(copiesOf(picks.filter(({ card }) => holds(card))));
   }
 }
 
+/** The number in each heading, and the cards it counts. */
+const counts = new Map<HTMLElement, (card: Card) => boolean>();
+
+function createHeading(tag: "h3" | "h4", title: string, holds: (card: Card) => boolean) {
+  const count = create("small");
+  counts.set(count, holds);
+  const heading = create(tag, title + " ");
+  heading.append(count);
+  return heading;
+}
+
+/** Spells are listed by type. An Atlas has only sites. */
+function createLines(rows: Row[]): HTMLElement[] {
+  const types = [...new Set(rows.map(({ card }) => card.type))].sort();
+  if (types.length < 2) return rows.map(createLine);
+  return types.flatMap((type) => [
+    createHeading("h4", type, (card) => card.type === type),
+    ...rows.filter(({ card }) => card.type === type).map(createLine),
+  ]);
+}
+
+const renderPacked = () => {
+  const picks = picksInDeck();
+  byId("deckCount").textContent = `Packed ${packedCopies()} of ${copiesOf(picks)}`;
+};
+
 function createLine(row: Row) {
+  if (packing) return createPackLine(row.card.name, renderPacked);
   const name = button(row.card.name, () => openCard(row));
   name.className = "open";
-  const line = create("div", null, "line");
-  line.append(name, createStepper(row.card));
+  const line = create("div", null, "pick");
+  const cost = create("small", row.card.cost);
+  cost.title = "Mana cost";
+  line.append(cost, name, createStepper(row.card));
   return line;
 }
 
@@ -225,7 +300,7 @@ function createMeters(field: string): HTMLElement[] {
   const sorted = [...copies].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const most = sorted[0]?.[1];
   return sorted.map(([value, count]) => {
-    const meter = button("", () => setQuery(`picked>0 ${field}=${quote(value)}`));
+    const meter = button("", () => setQuery(`in:deck ${field}=${quote(value)}`));
     meter.className = "meter";
     meter.style.setProperty("--n", `${(100 * count) / most}%`);
     meter.append(create("span", capitalise(valueName(field, value))), create("b", count));
@@ -243,7 +318,7 @@ function createSynergies(): HTMLElement[] {
     return [create("p", "No card here names something that another one brings.")];
   }
   return [
-    ...found.map((synergy) => createSynergy(synergy, `picked>0 interacts:${quote(synergy.idea)}`)),
+    ...found.map((synergy) => createSynergy(synergy, `in:deck interacts:${quote(synergy.idea)}`)),
     ...createSection(
       "Named, but not in the deck",
       missing.map((synergy) => createSynergy(synergy, `interacts:${quote(synergy.idea)}`)),
@@ -277,47 +352,13 @@ function createSide(label: string, names: string[]) {
   return side;
 }
 
-// Copy and paste
-
-function showPasteBox(show: boolean, { focus = true } = {}) {
-  byId("paste").hidden = !show;
-  byId("deckPaste").setAttribute("aria-expanded", String(show));
-  if (show && focus) pasteBox.focus();
-}
-
 async function copyList() {
   const text = formatDecklist(new Map(picksInDeck().map(({ card, count }) => [card, count])));
   try {
     await navigator.clipboard.writeText(text);
     note.textContent = "Copied. Paste it into the deck builder.";
   } catch {
-    showPasteBox(true);
-    pasteBox.value = text;
-    pasteBox.select();
+    showImport(true, { text });
     note.textContent = "Copy the selected text";
   }
-}
-
-function addPastedList() {
-  const { copies, unknown, skipped } = parseDecklist(pasteBox.value, findCard);
-  const picks = new Map(state.picks);
-  let added = 0;
-  for (const [{ name }, count] of copies) {
-    picks.set(name, (picks.get(name) ?? 0) + count);
-    added += count;
-  }
-  const text = [
-    `${added} added`,
-    skipped && `${skipped} Collection or Maybe cards left out`,
-    unknown.length && `Not found: ${unknown.join(", ")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  if (!added) {
-    note.textContent = text;
-    return;
-  }
-  pasteBox.value = unknown.join("\n");
-  replaceDeck(picks, text);
-  if (!unknown.length) showPasteBox(false);
 }

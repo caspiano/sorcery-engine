@@ -1,73 +1,112 @@
+/* The name and the buttons stay in place. Everything below them scrolls as one. */
 #zoom {
-  width: min(980px, 94vw);
-  max-height: 92vh;
-  padding: 14px;
+  width: min(1180px, 94vw);
+  max-width: none;
+  height: min(920px, 92vh);
+  max-height: none;
+  padding: 0;
   background: var(--paper);
   border: 1px solid var(--edge);
   border-radius: 2px;
   color: var(--ink);
 }
+#zoom[open] {
+  display: flex;
+  flex-direction: column;
+}
 #zoom::backdrop {
   background: #000a;
 }
-#zoomBody {
-  display: grid;
-  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 10px;
+#zoom > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
 }
-#zoomBody > img {
-  width: 100%;
+#zoom > header nav {
+  flex: none;
+  align-self: start;
+}
+#zoom > header nav button {
+  min-height: 30px;
+}
+#zoomTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: center;
+  min-width: 0;
+}
+#zoomTitle h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 0 20px;
+  font-size: 12px;
 }
 
-/* The card beside its image is a row of the list, without its thumbnail. */
-#zoomBody > article {
-  max-height: 447px;
-  padding: 0;
-  border: 0;
+#zoomTitle .step > * {
+  visibility: visible;
+}
+
+#zoomBody {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  min-height: 0;
+  padding: 0 18px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
 }
-#zoomBody > article:hover {
-  background: none;
+#zoomBody > img,
+#zoomBody > .face {
+  position: sticky;
+  top: 16px;
+  width: 100%;
+  margin: 16px 0;
 }
-#zoomBody > article::-webkit-scrollbar {
-  width: 8px;
+#zoomBody section {
+  padding: 16px 0;
 }
-#zoomBody > article::-webkit-scrollbar-thumb {
-  background: var(--edge);
-  border-radius: 4px;
-}
-#zoomBody .card {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-#zoomBody .thumb {
-  display: none;
-}
-#zoomBody .name {
-  font-size: 18px;
-}
-#zoomBody .numbers {
-  grid-area: 1 / 2;
+#zoomBody section + section {
+  border-top: 1px solid var(--line);
 }
 #zoomBody .rules {
-  grid-column: 1 / -1;
+  font-size: 14px;
 }
 #zoomBody .rules p + p {
   margin-top: 8px;
 }
+/* Each heading stays in view until the next section takes its place. */
+.what > h3,
+#related .relations {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: -16px;
+  padding: 12px 0 8px;
+  background: var(--paper);
+}
+.what > h3 {
+  color: var(--accent);
+}
 
 /* Related cards */
-#related {
-  grid-column: 1 / -1;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
 #related .strip {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   align-items: start;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 #related .strip .open {
   display: block;
@@ -81,17 +120,34 @@
 }
 
 @media (max-width: 760px) {
+  #zoom {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+  }
+  #zoom > header {
+    flex-direction: column-reverse;
+    padding: 8px 12px;
+  }
+  #zoom > header nav {
+    align-self: stretch;
+  }
+  #zoomClose {
+    margin-left: auto;
+  }
   #zoomBody {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0 12px;
   }
-  #zoomBody > img {
-    max-width: 240px;
-    margin: auto;
+  #zoomBody > img,
+  #zoomBody > .face {
+    position: static;
+    width: 200px;
+    margin: 12px auto 0;
   }
-  #zoomBody > article {
-    max-height: none;
-  }
-  #zoomBody .tabs {
-    gap: 4px;
+  /* Too many buttons to keep in view on a phone */
+  #related .relations {
+    position: static;
   }
 }

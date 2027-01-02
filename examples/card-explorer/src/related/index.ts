@@ -118,7 +118,7 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
   }
 
   return {
-    /** Expects a folded value. The picks are needed only for `with:picked` and `counters:picked`. */
+    /** Expects a folded value. The picks are needed only for `with:deck` and `counters:deck`. */
     find(field: string, value: string, picks?: string[]): RelatedCards {
       const needed = dataFor[field];
       if (needed && !data[needed]) {
@@ -133,8 +133,8 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
             : "No card mentions that. Use a keyword, a minion type or a word from the rules with interacts:",
         );
       }
-      if (value === "picked" && (field === "with" || field === "counters")) {
-        if (!picks) throw Error(`${field}:picked needs the deck in the browser`);
+      if (/^(deck|picked)$/.test(value) && (field === "with" || field === "counters")) {
+        if (!picks) throw Error(`${field}:deck needs the deck in the browser`);
         return {
           cards: field === "with" ? partnersOfDeck(picks) : counters.againstAll(picks),
         };

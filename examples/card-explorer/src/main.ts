@@ -2,19 +2,17 @@ import { readAddress, saveAddress } from "./page/address";
 import { setUpAutocomplete } from "./page/autocomplete";
 import { isCardOpen, setUpCardDialog } from "./page/card-dialog";
 import { cards, meta } from "./page/catalogue";
-import { renderCurve } from "./page/curve";
 import { byId, setPressed } from "./page/dom";
 import { fillFieldMenus } from "./page/field-names";
 import {
   chooseSidebarField,
-  cycleFilter,
   renderChips,
   renderQuickFilters,
   renderSidebar,
-  rowsForCurve,
   setUpFilters,
   updateFieldMenus,
 } from "./page/filters";
+import { fillAxisMenus, renderProfile, setUpProfile } from "./page/profile";
 import { readRanking, renderRanking } from "./page/ranking";
 import { renderError, renderResults, setUpResults, sortRows } from "./page/results";
 import { setUpSelectMenus } from "./page/select-menu";
@@ -54,12 +52,8 @@ function render() {
   renderError(error);
   if (!error) updateFieldMenus();
 
-  byId("curve").hidden = showsAbilities();
-  renderCurve(
-    byId("curve"),
-    rowsForCurve(!!error).map(({ card }) => ({ cost: card.cost, count: 1 })),
-    (cost) => cycleFilter("cost", String(cost), ["included"]),
-  );
+  byId("survey").hidden = showsAbilities() || !!error;
+  if (!error) renderProfile();
   renderResults(!!error);
   renderSidebar();
   renderQuickFilters();
@@ -157,7 +151,9 @@ function showTotals() {
 onRender(render);
 showTotals();
 fillFieldMenus();
+fillAxisMenus();
 setUpSelectMenus();
+setUpProfile();
 setUpPanels();
 setUpSearch();
 setUpFilters();

@@ -1,9 +1,29 @@
-.searchbox {
+#top {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
+  gap: 8px;
   padding: 8px 0;
   background: var(--paper);
+}
+.searchbox {
+  position: relative;
+  flex: 1;
+}
+#deckToggle {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+#deckToggle:hover,
+#deckToggle[aria-expanded="true"] {
+  border-color: var(--line);
+  color: var(--ink);
+}
+#deckToggle.filled,
+#panels .filled {
+  color: var(--accent);
 }
 #q {
   min-height: 42px;
@@ -44,7 +64,7 @@
 
 .menu {
   position: absolute;
-  top: calc(100% - 4px);
+  top: calc(100% + 4px);
   left: 0;
   width: min(100%, 680px);
   background: var(--surface);

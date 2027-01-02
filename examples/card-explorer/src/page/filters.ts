@@ -219,6 +219,8 @@ const comparisonSigns: Record<string, string> = { ">": ">", "<": "<", ">=": "≥
 function partLabel({ tokens, text }: QueryPart): string | undefined {
   const quick = quickFilters.find((filter) => filter.term === text);
   if (quick) return quick.label;
+  if (text === "in:deck") return "In the deck";
+  if (text === "!in:deck") return "Not in the deck";
   const [left, operator, right] = tokens;
   if (tokens.length !== 3 || !(operator in comparisons)) return undefined;
   const other = fieldNamed(fold(right));
@@ -296,9 +298,3 @@ export function renderQuickFilters() {
   byId("quick").replaceChildren(create("small", "Narrow to"), ...buttons);
   byId("quick").hidden = !buttons.length;
 }
-
-/** The mana curve filters by cost, so it ignores the cost filter that is already set. */
-export const rowsForCurve = (hasError: boolean) =>
-  state.filters.selections.has("cost") && !hasError
-    ? rowsMatching(joinFilters(state.filters, "cost"))
-    : state.matches;

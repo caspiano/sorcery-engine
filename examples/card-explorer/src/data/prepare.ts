@@ -36,6 +36,7 @@ function cardFieldValues(card: Card): Record<string, unknown> {
     set: card.sets,
     defense: card.defence,
     power: powerOf(card),
+    in: [],
     picked: 0,
     search: fold([card.name, card.text, ...keywords].join("\n")),
   };

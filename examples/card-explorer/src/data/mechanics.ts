@@ -44,6 +44,7 @@ const actionsByMechanic: Record<string, string[]> = {
   "submerges or burrows": ["Change Region"],
   "carries units": ["Give Cargo"],
   "carries cards": ["Give Equipment", "Raise Equipment"],
+  "attaches to units": ["Attach"],
   "drops artifacts": ["Take Equipment", "Take Cargo"],
 
   // Changes to a card
@@ -183,14 +184,6 @@ export function mechanicsOf(
   // Printed keywords have their own filter. Here, giving means giving to something in the realm.
   if (ability.hook === "Keyword" && /^(Give|Raise) (?!Spellcasting)/.test(name)) return [];
   if (isDrawback(action, conditionHas, ability.hook)) return ["restricts itself"];
-
-  // The engine records some riders as equipment. That they move along is part of being carried.
-  if (conditionHas(/^rider follows carrier/)) return [];
-  if (name === "Give Equipment") {
-    if (conditionHas(/\b(attach|carry|captured)\b.*\bminion/)) return ["carries units"];
-    // The same action puts a card into the hands of a unit, as an artifact does when it attaches itself.
-    if (card.type === "Artifact" || conditionHas(/\bcarried by\b/)) return ["attaches to units"];
-  }
 
   const mechanic = mainMechanic(action, term, card, ability.hook);
   const found = mechanic ? [mechanic] : [];

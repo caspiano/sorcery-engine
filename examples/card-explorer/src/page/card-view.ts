@@ -16,7 +16,7 @@ export function createResult(row: Row): HTMLElement {
   return state.view === "images" ? createTile(row.card) : createCardRow(row);
 }
 
-/** One line of the list, which the card dialog also uses. */
+/** One line of the list. */
 export function createCardRow(row: Row): HTMLElement {
   const { card } = row;
   const thumbnail = button("", () => openCard(row));
@@ -30,7 +30,15 @@ export function createCardRow(row: Row): HTMLElement {
   rules.append(...(card.text || "—").split(/\n+/).map((line) => create("p", line)));
   const reason = state.ranking?.cards.get(card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
-  rules.append(createFitNote(card), createEvidence(row));
+  rules.append(createFitNote(card));
+  const { length } = row.abilities.filter(({ hook }) => hook !== "-");
+  if (length && !showsAbilities()) {
+    const more = button(`What it does · ${plural(length, "ability", "abilities")}`, () =>
+      openCard(row),
+    );
+    more.className = "open more";
+    rules.append(more);
+  }
 
   const layout = create("div", null, "card");
   layout.append(thumbnail, createTitle(row), rules, createNumbers(row));
@@ -40,19 +48,54 @@ export function createCardRow(row: Row): HTMLElement {
 }
 
 function createTitle(row: Row) {
-  const { name, type, rarity, subtypes, elements, thresholds } = row.card;
-  const open = button(name, () => openCard(row));
+  const open = button(row.card.name, () => openCard(row));
   open.className = "open";
-  const shownSubtypes = subtypes.length > 4 ? [`${subtypes.length} subtypes`] : subtypes;
-  const badge = create("span", [type, rarity, ...shownSubtypes].join(" · "), "badge");
+  const title = create("div", null, "name");
+  title.append(open, createBadge(row.card), create("small", thresholdText(row.card)));
+  return title;
+}
+
+function createBadge({ type, rarity, subtypes }: Card) {
+  const shown = subtypes.length > 4 ? [`${subtypes.length} subtypes`] : subtypes;
+  const badge = create("span", [type, rarity, ...shown].join(" · "), "badge");
   badge.title = subtypes.join(" · ");
-  const threshold = elements.map((element) => {
+  return badge;
+}
+
+function thresholdText({ elements, thresholds }: Card) {
+  const needs = elements.map((element) => {
     const needed = thresholds[fold(element)];
     return needed ? `${element}\u00a0${needed}` : element;
   });
-  const title = create("div", null, "name");
-  title.append(open, badge, create("small", threshold.join(" / ") || "No element"));
-  return title;
+  return needs.join(" / ") || "No element";
+}
+
+/** The heading of the card dialog: the name, and the facts that the list has in columns. */
+export function createCardHeading({ card, fields }: Row): HTMLElement[] {
+  const { cost, attack, defence, owned } = card;
+  const power = defence === attack ? `${fields.power} power` : `${attack} / ${defence} power`;
+  const facts = [
+    cost != null && `${cost} mana`,
+    thresholdText(card),
+    attack != null && power,
+    owned != null && `${owned} owned`,
+  ];
+  const name = create("h2", card.name);
+  name.id = "zoomName";
+  const line = create("div", null, "facts");
+  line.append(createBadge(card), create("span", facts.filter(Boolean).join(" · ")));
+  return [name, createStepper(card), line];
+}
+
+/** The rules and what the engine says about them, for the card dialog. */
+export function createCardText(row: Row): HTMLElement[] {
+  const rules = create("section", null, "rules");
+  rules.append(...(row.card.text || "No rules text").split(/\n+/).map((line) => create("p", line)));
+  const reason = state.ranking?.cards.get(row.card.name)?.reason;
+  if (reason) rules.append(create("div", reason, "why"));
+  rules.append(createFitNote(row.card));
+  if (row.abilities[0].hook === "-" && !meta.boards) return [rules];
+  return [rules, createAbilities(row)];
 }
 
 /** Two columns, so cost and power line up from card to card. */
@@ -138,23 +181,20 @@ function createAbilityRow(row: Row) {
         ),
       );
     }
-    const card = createCardRow(row);
-    card.querySelector<HTMLDetailsElement>("details.evidence")!.open = true;
-    return [filters, card];
+    return [filters, createCardRow(row), createAbilityPanel(ability)];
   });
 }
 
 // What the engine says
 
-function createEvidence({ card, abilities }: Row) {
-  const hasAbilities = abilities[0].hook !== "-";
-  const text = hasAbilities
-    ? `What it does · ${plural(abilities.length, "ability", "abilities")}`
-    : "No abilities";
-  return createDetails(create("summary", text), "evidence", () => [
-    ...abilities.map(createAbilityPanel),
+function createAbilities({ card, abilities }: Row) {
+  const section = create("section", null, "what");
+  section.append(
+    create("h3", "What it does"),
+    ...abilities.filter(({ hook }) => hook !== "-").map(createAbilityPanel),
     ...(meta.boards ? [createSeenPanel(card)] : []),
-  ]);
+  );
+  return section;
 }
 
 /** A `details` element that makes its content when it is first opened. */

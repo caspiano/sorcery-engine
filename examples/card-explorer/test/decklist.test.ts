@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { fold } from "../src/data/names";
 import type { Card } from "../src/data/types";
-import { costCurve, formatDecklist, parseDecklist } from "../src/search/decklist";
+import { readDeck } from "../src/search/deck-formats";
+import { costCurve, formatDecklist } from "../src/search/decklist";
 import { cards } from "./helpers";
 
 test("the cost curve keeps gaps and separates cards without a cost", () => {
@@ -42,7 +43,7 @@ Not A Card
 Collection
 3 Drown
 `;
-  const { copies, unknown, skipped } = parseDecklist(list, find);
+  const { copies, unknown, skipped } = readDeck(list, find);
   const byName = (copies: Map<Card, number>) =>
     Object.fromEntries([...copies].map(([card, count]) => [card.name, count]));
   assert.deepEqual(byName(copies), {
@@ -52,7 +53,7 @@ Collection
     Riptide: 2,
     "13 Treasures of Britain": 1,
   });
-  assert.deepEqual(unknown, ["Not A Card"]);
+  assert.deepEqual(unknown, ["1 Not A Card"]);
   assert.equal(skipped, 3);
-  assert.deepEqual(byName(parseDecklist(formatDecklist(copies), find).copies), byName(copies));
+  assert.deepEqual(byName(readDeck(formatDecklist(copies), find).copies), byName(copies));
 });

@@ -15,17 +15,32 @@ The tests read the data out of that page. Set `EXPLORER_PAGE` to test another on
 
 Card images load from the publisher's image server and are not part of this repository. `art.json` holds only their file names. `--images 'art/{}.webp'` uses your own copies. Without images the page shows card names.
 
+## The chart
+
+The chart above the filters shows the shape of the results. Choose a field for x, and for y either the number of cards or a second field. Every bar and cell is also a filter.
+
 ## Decks
 
-The panel beside the results holds a deck. Add cards with + or paste a list. It shows:
+**Deck** opens a panel beside the results. Add cards with +, or import a deck:
+
+- a link to a public deck on sorcerytcg.com
+- a decklist, with or without headings such as `Atlas`
+- CSV with a name and a quantity column
+- JSON with a card list or a map from name to copies for each zone
+
+Cards in a Collection, sideboard or maybe list are left out. The panel shows:
 
 - **Cards**, with the mana curve, the threshold each element needs and the sites that provide it
 - **Abilities**: how many cards draw, kill, give Ward and so on, and when
 - **Synergies**: ideas such as Ward that some cards use and others bring, and ideas that no card in the deck brings yet
 
+Searches can use the deck too: `in:deck`, `!in:deck`, `with:deck` and `counters:deck`.
+
 **Cards that fit** ranks every other card by what it shares with the deck. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards refer to each other, not how strong the deck is.
 
-The deck stays in the browser.
+**Pack** turns the panel into a list to tick off while you take the cards out of their boxes.
+
+The deck and the ticks stay in the browser.
 
 ## How it works
 

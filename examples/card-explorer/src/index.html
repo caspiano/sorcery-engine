@@ -7,45 +7,23 @@
     <link rel="stylesheet" href="styles/index.css" />
   </head>
   <body>
-    <div class="searchbox">
-      <input
-        type="search"
-        id="q"
-        role="combobox"
-        aria-label="Query cards"
-        aria-autocomplete="list"
-        aria-expanded="false"
-        aria-controls="suggestions"
-        aria-keyshortcuts="/"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Search names, rules or keywords…"
-      />
-      <kbd>/</kbd>
-      <button id="reset" aria-label="Clear search">Clear</button>
-      <div class="menu">
-        <div id="suggestions" role="listbox" aria-label="Query suggestions" hidden></div>
-        <small class="keys">
-          <span><kbd>↓</kbd><kbd>↑</kbd> select</span>
-          <span><kbd>Tab</kbd> complete</span>
-          <span><kbd>Esc</kbd> dismiss</span>
-          <span>Exclude <code>!type:Site</code></span>
-          <span>Either <code>(ward | stealth)</code></span>
-        </small>
-      </div>
-    </div>
-
-    <!-- On a narrow page one of the three columns shows at a time. -->
-    <nav id="panels" role="group" aria-label="Show">
-      <button data-panel="results">Results</button>
-      <button data-panel="filters">Filters</button>
-      <button data-panel="deck">Deck</button>
-    </nav>
-
     <main data-panel="results">
       <aside id="filters" aria-label="Filters">
         <div class="stack">
-          <div class="curve" id="curve" role="group" aria-label="Filter by mana cost"></div>
+          <div id="survey">
+            <div id="profile" role="group" aria-label="The results by these fields"></div>
+            <small id="profileNote"></small>
+            <div id="axes">
+              <label
+                >x
+                <select id="profileX" aria-label="Field across"></select
+              ></label>
+              <label
+                >y
+                <select id="profileY" aria-label="Field up"></select
+              ></label>
+            </div>
+          </div>
           <label class="by">
             Filter by
             <select id="facet" data-searchable aria-label="Filter by"></select>
@@ -60,104 +38,154 @@
         </div>
       </aside>
 
-      <section id="results">
-        <div class="line">
-          <h2 id="count" aria-live="polite"></h2>
-          <div id="err" role="alert"></div>
-          <nav class="actions bar">
-            <span id="mode" role="group" aria-label="View">
-              <button data-view="cards">List</button>
-              <button data-view="images">Images</button>
-              <button data-view="abilities">Abilities</button>
-            </span>
-            <label>
-              Group by
-              <select id="group" data-searchable>
-                <option value="">None</option>
-              </select>
-            </label>
-            <label>
-              Sort
-              <select id="sort">
-                <option value="match" hidden>Best match</option>
-                <option value="together" hidden>Players together ↓</option>
-                <option value="fit" hidden>Fits the deck ↓</option>
-                <option value="name">Name</option>
-                <option value="cost">Cost ↑</option>
-                <option value="power">Power ↓</option>
-                <option value="attack">Attack power ↓</option>
-                <option value="defense">Defense power ↓</option>
-                <option value="owned">Owned ↓</option>
-              </select>
-            </label>
-            <button id="export">Save JSON</button>
-          </nav>
-        </div>
-        <small id="viewHelp"></small>
-        <div class="actions" id="activeFilters"></div>
-        <div id="ranking" hidden></div>
-        <nav class="actions" id="quick" aria-label="Quick filters"></nav>
-        <div class="actions" id="manaNote" hidden>
-          <small>
-            The “All reads” filter includes casting costs. Other reads can include activation costs
-            and surcharges.
-          </small>
-          <button id="payOnly">Before payment</button>
-          <button id="otherOnly">Other mana reads</button>
-        </div>
-        <small id="groupNote"></small>
-        <div id="rows"></div>
-        <button id="more">Show more</button>
-      </section>
+      <div id="middle">
+        <header id="top">
+          <div class="searchbox">
+            <input
+              type="search"
+              id="q"
+              role="combobox"
+              aria-label="Query cards"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="suggestions"
+              aria-keyshortcuts="/"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Search names, rules or keywords…"
+            />
+            <kbd>/</kbd>
+            <button id="reset" aria-label="Clear search">Clear</button>
+            <div class="menu">
+              <div id="suggestions" role="listbox" aria-label="Query suggestions" hidden></div>
+              <small class="keys">
+                <span><kbd>↓</kbd><kbd>↑</kbd> select</span>
+                <span><kbd>Tab</kbd> complete</span>
+                <span><kbd>Esc</kbd> dismiss</span>
+                <span>Exclude <code>!type:Site</code></span>
+                <span>Either <code>(ward | stealth)</code></span>
+              </small>
+            </div>
+          </div>
+          <button id="deckToggle" aria-controls="deck">Deck</button>
+        </header>
+
+        <!-- On a narrow page one of the three columns shows at a time. -->
+        <nav id="panels" role="group" aria-label="Show">
+          <button data-panel="results">Results</button>
+          <button data-panel="filters">Filters</button>
+          <button data-panel="deck">Deck</button>
+        </nav>
+
+        <section id="results">
+          <div class="line">
+            <h2 id="count" aria-live="polite"></h2>
+            <div id="err" role="alert"></div>
+            <nav class="actions bar">
+              <span id="mode" role="group" aria-label="View">
+                <button data-view="cards">List</button>
+                <button data-view="images">Images</button>
+                <button data-view="abilities">Abilities</button>
+              </span>
+              <label>
+                Group by
+                <select id="group" data-searchable>
+                  <option value="">None</option>
+                </select>
+              </label>
+              <label>
+                Sort
+                <select id="sort">
+                  <option value="match" hidden>Best match</option>
+                  <option value="together" hidden>Players together ↓</option>
+                  <option value="fit" hidden>Fits the deck ↓</option>
+                  <option value="name">Name</option>
+                  <option value="cost">Cost ↑</option>
+                  <option value="power">Power ↓</option>
+                  <option value="attack">Attack power ↓</option>
+                  <option value="defense">Defense power ↓</option>
+                  <option value="owned">Owned ↓</option>
+                </select>
+              </label>
+              <button id="export">Save JSON</button>
+            </nav>
+          </div>
+          <small id="viewHelp"></small>
+          <div class="actions" id="activeFilters"></div>
+          <div id="ranking" hidden></div>
+          <nav class="actions" id="quick" aria-label="Quick filters"></nav>
+          <div class="actions" id="manaNote" hidden>
+            <small>
+              The “All reads” filter includes casting costs. Other reads can include activation
+              costs and surcharges.
+            </small>
+            <button id="payOnly">Before payment</button>
+            <button id="otherOnly">Other mana reads</button>
+          </div>
+          <small id="groupNote"></small>
+          <div id="rows"></div>
+          <button id="more">Show more</button>
+        </section>
+      </div>
 
       <aside id="deck" aria-label="Deck">
         <div class="line">
           <h2 id="deckCount"></h2>
           <nav class="actions">
-            <button id="deckUndo" hidden>Undo</button>
+            <button id="deckPack">Pack</button>
+            <button id="deckImport" aria-expanded="false" aria-controls="import">Import</button>
             <button id="deckCopy">Copy</button>
-            <button id="deckPaste" aria-expanded="false">Paste</button>
             <button id="deckClear">Clear</button>
+            <button id="deckUndo" hidden>Undo</button>
           </nav>
         </div>
         <small id="deckNote" role="status"></small>
-        <div id="paste" hidden>
+        <div id="import" hidden>
           <textarea
-            id="pasteText"
+            id="importText"
             rows="7"
-            aria-label="Decklist"
-            placeholder="1 Waveshaper&#10;2 Shellycoat&#10;1 Nelly Longarms"
+            aria-label="Deck to import"
+            placeholder="Paste a sorcerytcg.com link, a decklist, CSV or JSON, or drop a file here"
           ></textarea>
-          <button id="pasteAdd">Add to the deck</button>
+          <div class="actions">
+            <button id="importReplace">Replace deck</button>
+            <button id="importAdd">Add to deck</button>
+            <button id="importFile">Open file…</button>
+            <input id="importPicker" type="file" accept=".txt,.csv,.tsv,.json,text/*" hidden />
+          </div>
         </div>
         <div id="deckBody">
-          <div class="curve" id="deckCurve" role="img"></div>
-          <div id="deckElements"></div>
-          <nav class="actions" aria-label="Find cards for this deck">
-            <button id="deckFit">Cards that fit</button>
-            <button id="deckPartners">Played with</button>
-            <button id="deckCounters">Counters</button>
-          </nav>
+          <div id="deckFacts">
+            <div class="curve" id="deckCurve" role="img"></div>
+            <div id="deckElements"></div>
+          </div>
           <div id="deckTabs" role="group" aria-label="About this deck">
             <button data-tab="cards">Cards</button>
             <button data-tab="abilities">Abilities</button>
             <button data-tab="synergies">Synergies</button>
           </div>
           <div id="deckView"></div>
+          <nav class="actions" id="deckFind" aria-label="Find cards for this deck">
+            <small>Find</small>
+            <button id="deckFit">Cards that fit</button>
+            <button id="deckPartners">Played with</button>
+            <button id="deckCounters">Counters</button>
+          </nav>
         </div>
       </aside>
     </main>
 
-    <dialog id="zoom" aria-label="Card">
-      <div class="line">
+    <dialog id="zoom" aria-labelledby="zoomName">
+      <header>
+        <div id="zoomTitle"></div>
         <nav class="actions">
           <button id="zoomBack" hidden></button>
-          <button id="zoomPrev"><kbd>←</kbd> Previous</button>
-          <button id="zoomNext">Next <kbd>→</kbd></button>
           <small id="zoomAt"></small>
+          <button id="zoomPrev" aria-label="Previous card"><kbd>←</kbd> Previous</button>
+          <button id="zoomNext" aria-label="Next card">Next <kbd>→</kbd></button>
+          <button id="zoomClose">Close <kbd>Esc</kbd></button>
         </nav>
-        <button id="zoomClose">Close <kbd>Esc</kbd></button>
-      </div>
+      </header>
       <div id="zoomBody"></div>
     </dialog>
 

@@ -81,7 +81,78 @@
   font-weight: 400;
 }
 
-/* Mana curves, in the sidebar and the deck */
+/* The shape of the results, by the fields somebody chose */
+#profile {
+  min-height: 84px;
+}
+#profile span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(12px, max-content) repeat(var(--columns), minmax(0, 1fr));
+  gap: 1px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+.grid .side {
+  max-width: 64px;
+  padding-right: 4px;
+  text-align: right;
+}
+.grid button {
+  min-height: 16px;
+  padding: 0;
+  background: color-mix(in srgb, var(--bar) var(--share), var(--surface));
+  border: 0;
+  border-radius: 0;
+}
+.grid button:disabled {
+  opacity: 1;
+}
+.grid button:hover:not(:disabled) {
+  background: var(--accent);
+}
+.grid button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--bar) var(--share), var(--surface));
+  outline: 2px solid var(--accent);
+}
+#profileNote {
+  display: block;
+  min-height: 18px;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#axes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 2px 0 6px;
+}
+#axes label {
+  flex-wrap: nowrap;
+  min-width: 0;
+  color: var(--muted);
+}
+#axes .select {
+  flex: 1;
+  min-width: 0;
+}
+#axes .select-button {
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* Bars, in the profile and the deck */
 .curve {
   display: flex;
   flex-wrap: wrap;
