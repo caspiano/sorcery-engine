@@ -59,7 +59,8 @@ assert_eq!(validate_entries(GameFormat::Constructed, &rows),
 be positive. Keep unresolved imports and the maybeboard outside these four
 zones. The Collection is a registered pile. Resolve pre-game choices in the
 name, for example `Treasure Map [X=A1]`. Seeker counts different valid marks
-separately. An unmarked Map still needs a choice.
+separately. An unmarked Map still needs a choice. For both players' Maps, A is
+the first player's westernmost column and 1 is the row nearest to them.
 
 | Format | Minimum Spellbook | Minimum Atlas | Collection and ordinary rarity policy |
 | --- | ---: | ---: | --- |

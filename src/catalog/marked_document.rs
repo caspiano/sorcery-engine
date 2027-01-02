@@ -1,5 +1,5 @@
-//! X is recorded before setup in the original owner's orientation.
-//! Coordinates A1..E4 run west to east, then near to far.
+//! X is recorded before setup as the first player sees the realm.
+//! Coordinates A1..E4 run west to east, then from the first player's side to the far one.
 use crate::{
     cards::{CardId, UnknownCardId},
     engine::Action,
@@ -8,7 +8,7 @@ use crate::{
 };
 
 use crate::generated_rule_permissions::{MarkedReward::*, MapBonus::*};
-/// A pre-game X in the original owner's orientation. Construct from a
+/// A pre-game X as the first player sees the realm. Construct from a
 /// zero-based square or the two ASCII bytes of a label such as `*b"A1"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CardMark(u8);
@@ -108,7 +108,8 @@ fn ready(s: &GameState, p: PlayerId, a: &Artifact) -> bool {
     };
     let Some(BanishAtMarkForTreasure {count,..})=a.card.marked_reward() else {return false};
     let extra=count.saturating_sub(1);
-    let sq = if a.owner == 0 {
+    // Codex, East and West: "From the First Player's point of view". Both players' maps use the same seat.
+    let sq = if s.first_player == 0 {
         mark
     } else {
         NUM_SQUARES as u8 - 1 - mark

@@ -101,6 +101,32 @@ fn carried_maps_stack_transfer_and_banish_once_at_the_owners_x() {
     assert!(expand_actions_without_hooks(&s, 0).contains(&Action::AvatarDrawSite));
 }
 
+// Codex, East and West: "From the First Player's point of view, the East is the eight squares to the right of the
+// central column." So both players read X=B2 from the same seat.
+#[test]
+fn both_players_read_their_maps_from_the_first_players_seat() {
+    for (first, spot) in [(0, 6), (1, 13)] {
+        for owner in [0, 1] {
+            let mut offered = Vec::new();
+            for sq in 0..20 {
+                let mut s = create_game_with_first([deck("Seeker"), deck("Seeker")], 42, first);
+                s.phase = Phase::Main;
+                s.turn = 4;
+                s.active_player = owner;
+                for sq in 0..20 { s.sites[sq] = Some(Site::played(card("Windmill"), 0, sq as u8)); }
+                let id = s.alloc_id();
+                let bearer = summon_token_at(&mut s, "Foot Soldier", owner, sq, Region::Surface).unwrap();
+                s.artifacts.push(Artifact {
+                    id, card: card("Treasure Map [X=B2]"), owner, controller: owner, sq, region: Region::Surface,
+                    carried_by: Some(bearer), tapped: false, facing: 0,
+                });
+                if expand_actions_without_hooks(&s, owner).contains(&Action::ClaimTreasure { artifact_id: id }) { offered.push(sq); }
+            }
+            assert_eq!(offered, [spot], "player {first} goes first, and player {owner} owns the map");
+        }
+    }
+}
+
 // Seeker: each map "gives the bearer Movement +1". Vivien the Enchantress has that ability for her own side.
 #[test]
 fn vivien_gives_her_side_the_movement_of_an_enemy_seekers_maps() {
