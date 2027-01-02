@@ -2093,12 +2093,18 @@ impl GameState {
     }
 
     pub fn pending_attack(&self) -> Option<(u16, crate::combat::AttackTarget, Loc)> {
-        self.battle.as_deref().and_then(Battle::attack)
+        self.battle_in_progress().and_then(Battle::attack)
     }
 
     pub fn pending_intercept(&self) -> Option<u16> {
-        self.battle.as_deref().and_then(Battle::intercept_mover)
+        self.battle_in_progress().and_then(Battle::intercept_mover)
     }
+
+    /// A spell cast during an attack holds the battle while its triggers resolve.
+    fn battle_in_progress(&self) -> Option<&Battle> {
+        self.battle.as_deref().or_else(|| crate::casting::reactions::held_battle(self))
+    }
+
     pub(crate) fn intrinsically_evil(&self, unit: &Unit) -> bool {
         !unit.is_avatar
             && (unit.twin_of.is_some() || crate::ecs::layers::minion_types_are_evil(self.effective_minion_types(unit)))

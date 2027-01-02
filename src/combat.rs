@@ -674,23 +674,9 @@ fn take_response(state: &mut GameState) -> Battle {
     battle
 }
 
-pub(crate) fn resume_dodge_roll_cast(state: &mut GameState) {
-    let battle = *state.battle.take().expect("Dodge Roll cast owns an attack");
-    publish_dodge_roll(state, battle);
-}
-
 pub(crate) fn publish_dodge_roll(state: &mut GameState, battle: Battle) {
     debug_assert!(matches!(battle.response, Response::DodgeRoll { .. }));
     publish(state, battle);
-}
-
-pub(crate) fn resume_valor_cast<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    let battle = *state.battle.take().expect("Valor cast owns a defense");
-    finish_valor_cast::<TRACE, R>(state, battle, true, registry, trace);
 }
 
 pub(crate) fn finish_valor_cast<const TRACE: bool, R: ScriptRegistry>(
@@ -1410,13 +1396,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             battle.response = Response::DodgeRoll { wisp, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, None) {
                 reactions.dodge_roll::<TRACE, R>(state, battle, registry, trace);
-                return Ok(());
+            } else {
+                publish_dodge_roll(state, battle);
             }
-            // The attack retains the paid spell while its cast trigger resolves.
-            state.battle = Some(Box::new(battle));
-            crate::ecs::forms::cast::<TRACE, R>(
-                state, player, crate::ecs::forms::Spell::DodgeRoll, registry, trace,
-            );
         }
         (Response::DodgeRoll { wisp, spell }, Action::Evade { dest }) => {
             let unit = if let Some(dest) = dest {
@@ -1586,8 +1568,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, Some(defender_id)) {
                 reactions.valor::<TRACE, R>(state, battle, registry, trace);
             } else {
-                state.battle = Some(Box::new(battle));
-                crate::ecs::forms::cast::<TRACE, R>(state, player, crate::ecs::forms::Spell::Valor, registry, trace);
+                finish_valor_cast::<TRACE, R>(state, battle, true, registry, trace);
             }
         }
         (

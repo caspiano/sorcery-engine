@@ -4,13 +4,15 @@ use super::geometry::{self, Footprint, squares};
 use super::lifecycle::{NewEntity, SpawnPlan};
 use crate::cards::CardId;
 use crate::causes::quietly;
-use crate::effects::{ScriptRegistry, TraceHit};
+use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::grid::{
     ALL_SQUARES_MASK, Border, CardinalDirection, GRID_H, GRID_W, Loc, Region, bit, xy_of,
 };
 use crate::casting::permanent::Paid;
-use crate::state::{Aura, GameState, PlayerId};
+use crate::generated_rule_permissions::AnimationRule;
+use crate::state::{Aura, GameState, PlayerId, Unit};
+use smallvec::SmallVec;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -22,8 +24,6 @@ pub(crate) enum Spell {
         offering: Option<crate::collection::Offering>,
     },
     Magic(crate::unit_magic::PreparedMagic, PlayerId),
-    DodgeRoll,
-    Valor,
 }
 
 impl Spell {
@@ -67,8 +67,6 @@ impl Spell {
                 crate::collection::bury_offering(state, offering);
             }
             Self::Magic(m, owner) => m.resolve::<TRACE, R>(state, owner, registry, trace),
-            Self::DodgeRoll => crate::combat::resume_dodge_roll_cast(state),
-            Self::Valor => crate::combat::resume_valor_cast::<TRACE, R>(state, registry, trace),
         }
     }
 
@@ -84,10 +82,6 @@ impl Spell {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Choice {
-    Animation {
-        player: PlayerId,
-        spell: Spell,
-    },
     Copy {
         player: PlayerId,
         owner: PlayerId,
@@ -127,79 +121,66 @@ fn shape(mask: u32) -> Option<(Option<Footprint>, u8)> {
     None
 }
 
-pub(crate) fn magic_can_animate(state: &GameState, player: PlayerId) -> bool {
-    !state.auras.is_empty() && eligible(state, player).next().is_some()
+/// A unit that can animate an aura as its controller casts a spell. Any unit can have the ability, such as Vivien the
+/// Enchantress beside an enemy Enchantress.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub(crate) struct Animator {
+    pub id: u16,
+    physical: CardId,
+    /// The card with the ability.
+    ability: CardId,
+    same_region: bool,
 }
 
-fn eligible(state: &GameState, player: PlayerId) -> impl Iterator<Item = u16> + '_ {
-    let targetable = animation_source(state, player).map(|index| &state.units[index]);
-    animation_targets(state, targetable)
-}
-
-pub(crate) fn animation_source(state: &GameState, player: PlayerId) -> Option<usize> {
-    let index = state.unit_index(state.players[usize::from(player)].avatar_unit_id)?;
-    let source = &state.units[index];
-    let animates = |card: CardId| matches!(card.animation_rule(), Some(crate::generated_rule_permissions::AnimationRule::OnCastMayAnimateAuraUntilNextStart {..}));
-    (!source.silenced && !source.is_disabled() && crate::abilities_layer::has_rule(state, source, animates))
-        .then_some(index)
-}
-
-fn animation_targets<'a>(
-    state: &'a GameState,
-    source: Option<&crate::state::Unit>,
-) -> impl Iterator<Item = u16> + 'a {
-    let targetable = source
-        .map_or(0, |u| {
-            if matches!(u.card.animation_rule(),Some(crate::generated_rule_permissions::AnimationRule::OnCastMayAnimateAuraUntilNextStart {same_region:false})) {return ALL_SQUARES_MASK;}
-            let regions = geometry::regions_at(
-                state,
-                Loc {
-                    sq: u.sq,
-                    region: u.region,
-                },
-            );
-            let terrain = state.terrain_masks();
-            let mut mask = 0;
-            for sq in squares(ALL_SQUARES_MASK) {
-                let region = if terrain.void & bit(sq) != 0 {
-                    Region::Void
-                } else {
-                    Region::Surface
+impl Animator {
+    /// Every trigger that has a target. A unit has one for each card that gives it the ability.
+    pub(crate) fn capture(state: &GameState, player: PlayerId) -> SmallVec<[Self; 1]> {
+        if state.auras.is_empty() {
+            return SmallVec::new();
+        }
+        let mut animators = SmallVec::new();
+        for unit in state.units.iter().filter(|unit| unit.controller == player && !unit.marked_for_death) {
+            for ability in crate::abilities_layer::trigger_sources(state, unit) {
+                let Some(AnimationRule::OnCastMayAnimateAuraUntilNextStart { same_region }) = ability.animation_rule() else {
+                    continue;
                 };
-                if regions & geometry::regions_at(state, Loc { sq, region }) != 0 {
-                    mask |= bit(sq);
+                let animator = Self { id: unit.id, physical: unit.physical_card(), ability, same_region };
+                if animator.targets(state).next().is_some() {
+                    animators.push(animator);
                 }
             }
-            mask
-        });
-    state
-        .auras
-        .iter()
-        .filter(move |a| {
-            a.sq_mask & targetable != 0 && shape(a.sq_mask).is_some()
-        })
-        .map(|a| a.id)
-}
-
-pub(crate) fn cast_animation_targets(
-    state: &GameState,
-    source: (u16, CardId),
-) -> impl Iterator<Item = u16> + '_ {
-    let avatar = state.unit_index(source.0).map(|index| &state.units[index]);
-    let avatar = avatar.filter(|unit| unit.physical_card() == source.1 && !unit.marked_for_death);
-    animation_targets(state, avatar)
-}
-
-pub(crate) fn resolve_animation<const TRACE: bool>(
-    state: &mut GameState,
-    player: PlayerId,
-    source: (u16, CardId),
-    aura_id: u16,
-    trace: &mut Vec<TraceHit>,
-) {
-    if cast_animation_targets(state, source).any(|id| id == aura_id) {
-        animate_with_trace::<TRACE>(state, player, aura_id, trace);
+        }
+        animators
     }
+
+    /// The auras in the unit's region. The unit has to be the one that had the ability when the spell was cast.
+    pub(crate) fn targets(self, state: &GameState) -> impl Iterator<Item = u16> + '_ {
+        let unit = state.live_unit(self.id).filter(|unit| unit.physical_card() == self.physical && !unit.marked_for_death);
+        let reach = unit.map_or(0, |unit| if self.same_region { squares_in_region(state, &unit) } else { ALL_SQUARES_MASK });
+        state.auras.iter().filter(move |aura| aura.sq_mask & reach != 0 && shape(aura.sq_mask).is_some()).map(|aura| aura.id)
+    }
+
+    pub(crate) fn animate<const TRACE: bool>(
+        self, state: &mut GameState, player: PlayerId, aura_id: u16, trace: &mut Vec<TraceHit>,
+    ) {
+        if self.targets(state).any(|id| id == aura_id) {
+            animate(state, player, aura_id);
+            TraceHit::record::<TRACE>(trace, self.ability, player, HookKind::SpellCast);
+        }
+    }
+}
+
+/// An aura is on the surface of a site, or in a void.
+fn squares_in_region(state: &GameState, unit: &Unit) -> u32 {
+    let regions = geometry::regions_at(state, Loc { sq: unit.sq, region: unit.region });
+    let void = state.terrain_masks().void;
+    squares(ALL_SQUARES_MASK)
+        .filter(|&sq| {
+            let region = if void & bit(sq) != 0 { Region::Void } else { Region::Surface };
+            regions & geometry::regions_at(state, Loc { sq, region }) != 0
+        })
+        .fold(0, |mask, sq| mask | bit(sq))
 }
 
 impl Choice {
@@ -224,8 +205,7 @@ impl AccessPayload for Choice {
 
     fn player(self) -> PlayerId {
         match self {
-            Self::Animation { player, .. }
-            | Self::Copy { player, .. }
+            Self::Copy { player, .. }
             | Self::Placement { player, .. }
             | Self::PushOrigin { player, .. }
             | Self::StepOrigin { player, .. }
@@ -235,12 +215,6 @@ impl AccessPayload for Choice {
     }
     fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
         match self {
-            Self::Animation { .. } => {
-                offer(Action::AnimateAura { aura_id: None });
-                for id in eligible(state, player) {
-                    offer(Action::AnimateAura { aura_id: Some(id) })
-                }
-            }
             Self::Copy { anchors, .. } => {
                 for anchor_sq in squares(anchors) {
                     offer(Action::PlaceAuraCopy { anchor_sq })
@@ -294,24 +268,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     {
         return;
     }
-    after_cast_reactions::<TRACE, R>(state, player, spell, registry, trace);
-}
-
-pub(crate) fn after_cast_reactions<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    spell: Spell,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    if !state.auras.is_empty() && eligible(state, player).next().is_some() {
-        state.form_choice = Some(AccessPrompt::new(
-            state,
-            Choice::Animation { player, spell },
-        ));
-    } else {
-        spell.resolve::<TRACE, R>(state, player, registry, trace)
-    }
+    spell.resolve::<TRACE, R>(state, player, registry, trace);
 }
 
 fn animate(state: &mut GameState, player: PlayerId, id: u16) {
@@ -337,22 +294,6 @@ fn animate(state: &mut GameState, player: PlayerId, id: u16) {
     u.mesmerism = a.mesmerism;
     quietly(state, |state| state.units.push(u));
     state.refresh_ongoing_effects();
-}
-
-fn animate_with_trace<const TRACE: bool>(
-    state: &mut GameState,
-    player: PlayerId,
-    id: u16,
-    trace: &mut Vec<TraceHit>,
-) {
-    animate(state, player, id);
-    if TRACE {
-        trace.push(TraceHit {
-            card: state.avatar_of(player).unwrap().card,
-            controller: player,
-            hook_kind: crate::effects::HookKind::SpellCast,
-        });
-    }
 }
 
 fn moved_border(mut border: Border, sq: u8) -> Border {
@@ -632,12 +573,6 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         "invalid form choice",
     )?;
     match (choice, action) {
-        (Choice::Animation { spell, .. }, Action::AnimateAura { aura_id }) => {
-            if let Some(id) = aura_id {
-                animate_with_trace::<TRACE>(state, player, id, trace);
-            }
-            spell.resolve::<TRACE, R>(state, player, registry, trace);
-        }
         (choice @ Choice::Copy { .. }, Action::PlaceAuraCopy { anchor_sq }) => {
             place_copy::<TRACE, R>(state, choice, anchor_sq, registry, trace)
         }

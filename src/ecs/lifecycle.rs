@@ -1207,7 +1207,6 @@ mod tests {
         ));
         let enchantress = card_by_name("Enchantress").unwrap();
         world.units[0].card = enchantress;
-        let caster = world.units[0].id;
         let silence = card_by_name("Silence").unwrap();
         let entry = SpawnPlan::prepare(
             &world,
@@ -1243,13 +1242,8 @@ mod tests {
         assert!(unanimated.copied_tokens.is_empty());
         assert!(unanimated.players[0].cemetery.is_empty());
 
-        crate::ecs::forms::resolve_animation::<false>(
-            &mut world,
-            0,
-            (caster, enchantress),
-            id,
-            &mut vec![],
-        );
+        let enchantress = crate::ecs::forms::Animator::capture(&world, 0)[0];
+        enchantress.animate::<false>(&mut world, 0, id, &mut vec![]);
         let observed = observe_for_policy(&world, 1u8.try_into().unwrap(), &NoopRegistry);
         assert!(observed.auras[0].copied_token);
         assert!(
@@ -1314,7 +1308,6 @@ mod tests {
             3,
         ));
         let enchantress = card_by_name("Enchantress").unwrap();
-        let caster = world.units[0].id;
         world.units[0].card = enchantress;
         let silence = card_by_name("Silence").unwrap();
         let simulacrum = card_by_name("Selfsame Simulacrum").unwrap();
@@ -1339,13 +1332,8 @@ mod tests {
         };
         let aura = u16::from(aura);
         let mut trace = Vec::new();
-        crate::ecs::forms::resolve_animation::<false>(
-            &mut world,
-            0,
-            (caster, enchantress),
-            aura,
-            &mut trace,
-        );
+        let enchantress = crate::ecs::forms::Animator::capture(&world, 0)[0];
+        enchantress.animate::<false>(&mut world, 0, aura, &mut trace);
         assert!(crate::ecs::identity::offer_entry_copy(
             &mut world, simulacrum, 0, 0, at, false, true, false
         ));

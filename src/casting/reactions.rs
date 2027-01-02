@@ -32,7 +32,6 @@ struct Cast {
     payment: Option<Payment>,
     player: PlayerId,
     sources: Sources,
-    enchantress: Option<(u16, CardId)>,
     own_order: TriggerOrder<Reaction, 2>,
     own_declared: VecDeque<(Reaction, Option<u16>)>,
     animation_first: bool,
@@ -68,6 +67,8 @@ pub(crate) struct Sources {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     blessings: SmallVec<[crate::catalog::book_of_blessings::Blessing; 1]>,
     fenvale: bool,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    animators: SmallVec<[forms::Animator; 1]>,
     order: TriggerOrder<OpposingReaction, 4>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     own_courts: SmallVec<[MobbedCourt; 1]>,
@@ -94,7 +95,7 @@ enum Stage {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Reaction {
-    Animation(u16),
+    Animation(forms::Animator),
     Ring(u16),
     ThumbScrews(u16),
     Sylvan(u16),
@@ -107,8 +108,8 @@ enum Reaction {
 impl Reaction {
     fn action(self) -> Action {
         match self {
-            Self::Animation(source_id)
-            | Self::Ring(source_id)
+            Self::Animation(animator) => Action::OrderCastReaction { source_id: animator.id },
+            Self::Ring(source_id)
             | Self::Fenvale(source_id)
             | Self::Orb(source_id)
             | Self::ThumbScrews(source_id)
@@ -199,6 +200,14 @@ pub(crate) fn pending_casts(state: &GameState) -> impl Iterator<Item = (PlayerId
         })
 }
 
+pub(crate) fn held_battle(state: &GameState) -> Option<&Battle> {
+    state.cast_reactions.as_deref().into_iter().chain(state.cast_reaction_parents.iter().rev())
+        .find_map(|pending| match pending.progress.payload().payment.as_ref()? {
+            Payment::DodgeRoll(battle) | Payment::Valor(battle) => Some(&**battle),
+            _ => None,
+        })
+}
+
 impl CastReactions {
     pub(crate) fn source_for(&self, state: &GameState, seat: PlayerId, reply: Action) -> Option<CardId> {
         if !self.progress.offers(seat)?.contains(&Choice::Reply(reply)) {
@@ -226,19 +235,8 @@ impl CastReactions {
     fn choices(&self, state: &GameState) -> SmallVec<[Action; 4]> {
         let cast = self.progress.payload();
         match cast.stage {
-            Stage::Order => cast
-                .sources
-                .order
-                .remaining()
-                .iter()
-                .copied().map(OpposingReaction::action)
-                .collect(),
-            Stage::OwnOrder => cast
-                .own_order
-                .remaining()
-                .iter()
-                .copied().map(Reaction::action)
-                .collect(),
+            Stage::Order => order_choices(&cast.sources.order, OpposingReaction::action),
+            Stage::OwnOrder => order_choices(&cast.own_order, Reaction::action),
             Stage::Fenvale => fenvale_sites(state, &cast.sources)
                 .map(|site| Action::ChooseSquare { sq: Some(site.sq) })
                 .chain(std::iter::once(Action::ChooseSquare { sq: None }))
@@ -253,14 +251,10 @@ impl CastReactions {
                     target_id: None,
                 }))
                 .collect(),
-            Stage::Bind(Reaction::Animation(_)) => {
-                std::iter::once(Action::AnimateAura { aura_id: None })
-                    .chain(
-                        forms::cast_animation_targets(state, cast.enchantress.unwrap())
-                        .map(|id| Action::AnimateAura { aura_id: Some(id) }),
-                    )
-                    .collect()
-            }
+            Stage::Bind(Reaction::Animation(animator)) => std::iter::once(None)
+                .chain(animator.targets(state).map(Some))
+                .map(|aura_id| Action::AnimateAura { aura_id })
+                .collect(),
             Stage::Step(source_id) => {
                 let Some((source, caster)) = units(state, source_id, &cast.sources) else {
                     return SmallVec::new();
@@ -291,6 +285,17 @@ impl CastReactions {
         self.waiting = true;
         state.cast_reactions = Some(Box::new(self));
     }
+}
+
+/// Equal triggers need no choice between them.
+fn order_choices<T: Copy, const INLINE: usize>(
+    order: &TriggerOrder<T, INLINE>, action: impl Fn(T) -> Action,
+) -> SmallVec<[Action; 4]> {
+    let mut choices = SmallVec::new();
+    for choice in order.remaining().iter().copied().map(action) {
+        if !choices.contains(&choice) { choices.push(choice); }
+    }
+    choices
 }
 
 /// If there are no reactions, preserve the ordinary cast path and its frame layout.
@@ -339,8 +344,7 @@ pub(crate) fn interrupts_choice(state: &GameState, origin: &Unit, spell: CardId)
         source_unit: state.unit_index(origin.id).map(|_| origin.id),
         ..crate::effects::EffectCtx::from_unit(origin)
     };
-    forms::magic_can_animate(state, ctx.controller)
-        || available_magic_sources(state, ctx, None).is_some()
+    available_magic_sources(state, ctx, None).is_some()
 }
 
 fn available_magic_sources(
@@ -353,15 +357,15 @@ fn available_magic_sources(
     let orbs = crate::catalog::orb::capture(state, ctx);
     let courts = MobbedCourt::capture(state, ctx.source_card);
     let blessings = crate::catalog::book_of_blessings::capture(state, player, ctx.source_unit, declared_minion);
-    if sources.is_none() && orbs.is_empty() && courts.is_empty() && blessings.is_empty() {
+    let animators = forms::Animator::capture(state, player);
+    if sources.is_none() && orbs.is_empty() && courts.is_empty() && blessings.is_empty() && animators.is_empty() {
         return None;
     }
     let mut sources = sources.unwrap_or_else(|| {
-        let caster = ctx.source_unit.unwrap_or(0);
-        let caster_card = state.unit_index(caster)
-            .map_or(ctx.source_card, |index| state.units[index].physical_card());
-        Sources::new(caster, caster_card, player, ctx.source_card)
+        let caster = ctx.source_unit.and_then(|id| state.live_unit(id));
+        Sources::new(caster.map_or(NO_CASTER, |unit| unit.id), caster.map_or(ctx.source_card, |unit| unit.physical_card()), player, ctx.source_card)
     });
+    sources.animators = animators;
     for &(id, controller) in &orbs {
         if controller == sources.reactor {
             sources.order.push(OpposingReaction::Entity(id));
@@ -423,6 +427,24 @@ pub(crate) fn collection<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
+/// The caster of a spell that has none in the realm.
+const NO_CASTER: u16 = 0;
+
+/// A "whenever a spell is cast" ability that the unit has, on its own card or from another.
+fn active_reaction<T>(
+    state: &GameState, unit: &Unit, find: impl Fn(crate::generated_rule_permissions::CastReaction) -> Option<T>,
+) -> Option<T> {
+    crate::abilities_layer::active_rule(state, unit, |card| card.cast_reaction().and_then(&find))
+}
+
+/// Whether the strike reaches diagonally.
+fn approach_strike(reaction: crate::generated_rule_permissions::CastReaction) -> Option<bool> {
+    match reaction {
+        EnemyMagicApproachStrike { diagonal_strike } => Some(diagonal_strike),
+        _ => None,
+    }
+}
+
 impl Sources {
     fn new(caster: u16, caster_card: CardId, player: PlayerId, spell: CardId) -> Self {
         Self {
@@ -435,6 +457,7 @@ impl Sources {
             sylvan: SmallVec::new(),
             blessings: SmallVec::new(),
             fenvale: false,
+            animators: SmallVec::new(),
             order: TriggerOrder::default(),
             own_courts: SmallVec::new(),
             orbs: SmallVec::new(),
@@ -450,19 +473,23 @@ impl Sources {
             crate::catalog::sylvan_splendor::cast_sources(state, player, sites)
         };
         let courts = MobbedCourt::capture(state, card);
-        if sylvan.is_empty() && courts.is_empty() {
+        let animators = forms::Animator::capture(state, player);
+        if sylvan.is_empty() && courts.is_empty() && animators.is_empty() {
             return sources;
         }
         let mut sources = if let Some(sources) = sources {
             sources
         } else if let Some(index) = state.unit_index(caster) {
             Self::new(caster, state.units[index].physical_card(), player, card)
-        } else {
-            let artifact = state.artifacts.iter().find(|row| row.id == caster)?;
+        } else if let Some(artifact) = state.artifacts.iter().find(|row| row.id == caster) {
             let mut sources = Self::new(caster, artifact.card, player, card);
             sources.artifact_caster = Some(caster);
             sources
+        } else {
+            // The caster was a cost of its own spell.
+            Self::new(NO_CASTER, card, player, card)
         };
+        sources.animators = animators;
         sources.sylvan = sylvan;
         sources.add_courts(courts);
         Some(sources)
@@ -481,14 +508,12 @@ impl Sources {
     fn for_spell(state: &GameState, player: PlayerId, caster: u16, spell: CardId) -> Option<Self> {
         let unit = &state.units[state.unit_index(caster)?];
         let caster_card = unit.physical_card();
-        let fenvale =
-            matches!(unit.card.cast_reaction(),Some(MayRepeatRiverGenesis {..})) && !unit.silenced && !unit.is_disabled();
+        let fenvale = active_reaction(state, unit, |reaction| matches!(reaction, MayRepeatRiverGenesis { .. }).then_some(())).is_some();
         let reactor = 1 - player;
         let mut order = TriggerOrder::default();
         if spell.def().cast_type() == crate::cards::CardType::Magic {
             order.capture(&state.units, |unit| {
-                (unit.controller == reactor && matches!(unit.card.cast_reaction(),Some(EnemyMagicApproachStrike {..}))
-                    && !unit.silenced && !unit.is_disabled() && !unit.marked_for_death)
+                (unit.controller == reactor && !unit.marked_for_death && active_reaction(state, unit, approach_strike).is_some())
                     .then_some(OpposingReaction::Entity(unit.id))
             });
         }
@@ -553,16 +578,10 @@ impl Sources {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
-        let enchantress = forms::animation_source(state, player)
-            .map(|index| {
-                let avatar = &state.units[index];
-                (avatar.id, avatar.physical_card())
-            })
-            .filter(|&source| forms::cast_animation_targets(state, source).next().is_some());
         let animation_first = player == crate::turn::order::storyline_order(state.active_player)[0];
         let mut own_order = TriggerOrder::default();
-        if let Some((id, _)) = enchantress {
-            own_order.push(Reaction::Animation(id));
+        for &animator in &self.animators {
+            own_order.push(Reaction::Animation(animator));
         }
         if self.fenvale {
             own_order.push(Reaction::Fenvale(self.caster));
@@ -598,7 +617,6 @@ impl Sources {
                 payment: Some(payment),
                 player,
                 sources: self,
-                enchantress,
                 own_order,
                 own_declared: VecDeque::new(),
                 animation_first,
@@ -710,7 +728,7 @@ impl Cast {
         {
             return state.artifacts.iter().any(|artifact| artifact.id == id);
         }
-        self.sources.caster(state).is_some()
+        self.sources.caster == NO_CASTER || self.sources.caster(state).is_some()
     }
 
     fn combat_copy(&self) -> Option<Battle> {
@@ -822,7 +840,10 @@ fn fenvale_sites<'a>(
 ) -> impl Iterator<Item = &'a crate::state::Site> {
     let wrap = state.edges_connected();
     let area = sources.caster(state).map_or(0, |caster| {
-        let Some(MayRepeatRiverGenesis {diagonal})=caster.card.cast_reaction() else {return 0};
+        let Some(diagonal) = crate::abilities_layer::rule(state, caster, |card| match card.cast_reaction() {
+            Some(MayRepeatRiverGenesis { diagonal }) => Some(diagonal),
+            _ => None,
+        }) else { return 0 };
         locations(state, caster).fold(0, |area, at| area | if diagonal {nearby_mask(at.sq,wrap)} else {crate::grid::adjacent_area(at.sq,wrap)})
     });
     let eligible = area & !state.site_silence_mask();
@@ -1188,10 +1209,11 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             let cast = pending.progress.payload_mut();
             match cast.stage {
                 Stage::Order => {
-                    if !cast.sources.order.complete_if_forced() {
+                    if !cast.sources.order.complete_if_forced() && order_choices(&cast.sources.order, OpposingReaction::action).len() > 1 {
                         pending.wait(state);
                         return;
                     }
+                    cast.sources.order.declare_remaining();
                     cast.stage = if !cast.animation_first {
                         Stage::OwnOrder
                     } else {
@@ -1199,10 +1221,11 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                     };
                 }
                 Stage::OwnOrder => {
-                    if !cast.own_order.complete_if_forced() {
+                    if !cast.own_order.complete_if_forced() && order_choices(&cast.own_order, Reaction::action).len() > 1 {
                         pending.wait(state);
                         return;
                     }
+                    cast.own_order.declare_remaining();
                     cast.stage = if let Some(reaction) = cast.own_order.next_declared() {
                         Stage::Bind(reaction)
                     } else if !cast.animation_first {
@@ -1273,14 +1296,8 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         && let Some((reaction, target)) = cast.own_declared.pop_front()
                     {
                         match (reaction, target) {
-                            (Reaction::Animation(_), Some(target)) => {
-                                forms::resolve_animation::<TRACE>(
-                                    state,
-                                    cast.player,
-                                    cast.enchantress.unwrap(),
-                                    target,
-                                    trace,
-                                )
+                            (Reaction::Animation(animator), Some(target)) => {
+                                animator.animate::<TRACE>(state, cast.player, target, trace);
                             }
                             (Reaction::Ring(id), Some(target)) => {
                                 let Some(&(_,source_card))=cast.sources.rings.iter().find(|(source,_)|*source==id) else {continue};
@@ -1352,7 +1369,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                     } else if cast.sources.thumb_screws.iter().any(|&(id, _)| id == source_id) {
                         resolve_thumb_screws::<TRACE>(state, source_id, cast.sources.reactor, &cast.sources, trace);
                     } else if let Some((source, _)) = units(state, source_id, &cast.sources)
-                        && matches!(source.card.cast_reaction(),Some(EnemyMagicApproachStrike {..}))
+                        && crate::abilities_layer::rule(state, source, |card| card.cast_reaction().and_then(approach_strike)).is_some()
                     {
                         cast.stage = Stage::Step(source_id);
                     }
@@ -1380,7 +1397,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                 Stage::Strike(source_id) => {
                     cast.stage = Stage::Next;
                     if let Some((source, caster)) = units(state, source_id, &cast.sources)
-                        && let Some(EnemyMagicApproachStrike {diagonal_strike})=source.card.cast_reaction()
+                        && let Some(diagonal_strike) = crate::abilities_layer::rule(state, source, |card| card.cast_reaction().and_then(approach_strike))
                         && in_proximity(state, source, caster, diagonal_strike)
                     {
                         let caster = cast.sources.caster;
