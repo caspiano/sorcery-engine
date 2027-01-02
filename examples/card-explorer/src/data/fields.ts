@@ -68,9 +68,13 @@ const sameTiming: Record<string, string> = {
   starttrigger: "StartOfTurn",
 };
 
-export const timingName = (name: string) => sameTiming[fold(name)] ?? name;
+/** Typed names can be any word, also one that every object has, such as "constructor". */
+const entryOf = (names: Record<string, string>, name: string) =>
+  Object.hasOwn(names, name) ? names[name] : undefined;
 
-export const fieldNamed = (name: string) => olderFieldNames[name] ?? name;
+export const timingName = (name: string) => entryOf(sameTiming, fold(name)) ?? name;
+
+export const fieldNamed = (name: string) => entryOf(olderFieldNames, name) ?? name;
 
 /** The stored spelling of a typed value. Expects a folded value. */
 export function valueNamed(field: string, value: string): string {

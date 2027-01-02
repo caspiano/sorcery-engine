@@ -166,3 +166,10 @@ testWithExtra("filters side by side describe one effect", () => {
   assert.deepEqual(search("[does:draws to:opponent]"), theirs);
   assert.equal(search("!does:draws").length, rows.length - search("does:draws").length);
 });
+
+test("words that every object has are ordinary words in a search", () => {
+  for (const word of ["constructor", "toString", "__proto__"]) {
+    assert.throws(() => compile(`${word}:1`), UnknownFieldError);
+    assert.equal(search(`hook:${word}`).length, 0);
+  }
+});
