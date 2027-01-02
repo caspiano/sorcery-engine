@@ -401,6 +401,10 @@ impl Steps<'_> {
             (R::Form, _) if transforms => return None,
             (R::Location, C::Set) if t.duration != Lifetime::Instant || self.settles(role) => return None,
             (R::Location, C::Set | C::Replace) if placed || self.suffers(role, E::Move) => return None,
+            // A carried unit goes along with its carrier, which is part of being carried.
+            (R::Location, C::Replace) if role != Role::Source
+                && self.on(Role::Source, Op::Write(R::Cargo, C::Grant))
+                && self.on(Role::Source, Op::Listen(E::Move)) => return None,
             (R::Location, C::Set | C::Replace) => Verb::Move,
             (R::Region, C::Set | C::Replace) => {
                 // A card that moves ends up in the region of its destination.

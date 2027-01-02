@@ -555,7 +555,7 @@ fn entry_choice(t: &mut Vec<Term>, rule: EntryChoice) {
                 [
                     write(Each, R::Location, Set).when("relocate to cage"),
                     write(Each, R::Region, Set).when("cage region"),
-                    write(Each, R::Equipment, Attach).when("imprisoned by cage"),
+                    write(Each, R::Cargo, Set).when("imprisoned by cage"),
                     write(Each, R::Tapped, Set),
                     write(Each, R::Disabled, Set)
                         .until(Lifetime::SourcePresent)

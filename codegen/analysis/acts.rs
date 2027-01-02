@@ -52,7 +52,9 @@ fn abilities_say_what_they_do() {
         ("Magnetic Muzzle#EndOfTurn/0", "Attach Source"),
         ("Sir Tom Thumb#Static/0", "Attach Source"),
         ("Tabula Rasa#Cast/0", "Attach Source"),
-        ("Cage of Sidrak#Genesis/0", "Attach Each, Tap Each, Disable Each, Move Each"),
+        ("Cage of Sidrak#Genesis/0", "Give Cargo Each, Tap Each, Disable Each, Move Each"),
+        // Units that a card carries are its cargo.
+        ("Zephyranne Airship#Static/0", "Give Cargo 0+ Source"),
         ("Lord of Greed#EndOfTurn/1", "Give Equipment Source"),
         ("Thieving Magpie#Static/0", "Give Equipment Source"),
         // A Ward that stops the effect is not an effect. Breaking Wards is.

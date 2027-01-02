@@ -406,7 +406,7 @@ fn special(t: &mut Vec<Term>, key: &str, rule: SpecialAction) {
             }
             t.extend([
                 choice(Controller).at(Scope::Adjacent),
-                write(Source, R::Equipment, Grant).when("carry chosen enemy minion"),
+                write(Source, R::Cargo, Grant).when("carry chosen enemy minion"),
                 write(Enemy, R::Location, Replace)
                     .at(Scope::Here)
                     .when("attach chosen minion at carrier's location"),

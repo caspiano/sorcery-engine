@@ -98,7 +98,7 @@ fn transport(t: &mut Vec<Term>, spec: d::UnitTransportSpec) {
     };
     t.extend([
         read(role, R::Type, Present).when("eligible minion other than carrier"),
-        read(Source, R::Equipment, Observe).when("existing riders"),
+        read(Source, R::Cargo, Observe).when("existing riders"),
         choice(Controller).branch(Branch::Optional),
     ]);
     if matches!(spec, OneWeakerAlliedMinion) {
@@ -108,7 +108,7 @@ fn transport(t: &mut Vec<Term>, spec: d::UnitTransportSpec) {
         ]);
     }
     t.extend([
-        write(Source, R::Equipment, Grant)
+        write(Source, R::Cargo, Grant)
             .range(0, limit)
             .when("attach eligible minion riders"),
         listen(Source, E::Move).when("move carrier while transporting"),

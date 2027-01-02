@@ -39,7 +39,7 @@ cargo run --locked --example codegen -- --analysis | jq -r '.occurrences | to_en
   | select(any(.value.does[]?; .verb == "Banish" and .resource == "Cemetery")) | .key'
 ```
 
-- `verb` names the effect, such as `Damage`, `Banish` or `Raise`. `resource` is what the verb changes or the pile the card comes from, so a draw from the Atlas is `Draw` with `Atlas`. A card that picks something up is `Give` with `Equipment`. A card that goes into another card's hands is `Attach`, as with Iron Shackles. See the [full list](acts.rs).
+- `verb` names the effect, such as `Damage`, `Banish` or `Raise`. `resource` is what the verb changes or the pile the card comes from, so a draw from the Atlas is `Draw` with `Atlas`. A card that picks up an artifact is `Give` with `Equipment`, and one that carries a unit is `Give` with `Cargo`. A card that goes into another card's hands is `Attach`, as with Iron Shackles. See the [full list](acts.rs).
 - `role` says whom it affects, seen from the controller of the ability. `Each` is everyone affected. `Any` is one card or player, whoever that is. `Ally` and `Enemy` cover one side only.
 - `targeted` is present when the card prints "target" there.
 - `quantity` is never negative. Losing 2 life is `Lower`, `Life` and 2.
