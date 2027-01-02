@@ -129,7 +129,7 @@ pub(crate) struct Animator {
     pub id: u16,
     physical: CardId,
     /// The card with the ability.
-    ability: CardId,
+    pub ability: CardId,
     same_region: bool,
 }
 

@@ -177,6 +177,7 @@ pub(crate) fn actors(state: &GameState, player: PlayerId, action: Action) -> Act
         | Action::OrderStartAuraTrigger { .. }
         | Action::OrderStartTargetedTrigger { .. }
         | Action::OrderCastReaction { .. }
+        | Action::OrderGrantedCastReaction { .. }
         | Action::OrderCastSiteReaction { .. }
         | Action::ChooseTarget { .. }
         | Action::ChooseSquare { .. }

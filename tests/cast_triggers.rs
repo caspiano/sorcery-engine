@@ -147,6 +147,33 @@ fn vivien_repeats_a_river_genesis_like_the_muse_that_gives_her_the_ability() {
     }
 }
 
+/// Codex, Storyline: "the player who controls them chooses the order". Vivien can have several triggers of her own.
+#[test]
+fn vivien_resolves_her_two_cast_triggers_in_either_order() {
+    let mut start = realm(["Sorcerer", "Enchantress"]);
+    let vivien = summon_token_at(&mut start, "Vivien the Enchantress", 0, 8, Region::Surface).unwrap();
+    summon_token_at(&mut start, "Fenvale Muse", 1, 17, Region::Surface).unwrap();
+    start.sites[9] = Some(Site::played(card("Spring River"), 0, 9));
+    let wall = aura(&mut start, "Silence", aura_mask_2x2(6, false));
+    let target = summon_token_at(&mut start, "Foot Soldier", 1, 7, Region::Surface).unwrap();
+    start.players[0].hand = vec![card("Zap!")];
+    let zap = offers(&start, 0).into_iter().find(|action| matches!(
+        action, Action::CastMagic { caster_id, target_unit: Some(id), .. } if (*caster_id, *id) == (vivien, target)
+    ));
+    act(&mut start, zap.expect("Vivien casts Zap!"));
+    let order = ["Enchantress", "Fenvale Muse"].map(|name| Action::OrderGrantedCastReaction { source_id: vivien, card: card(name) });
+    assert_eq!(offers(&start, 0), order);
+    for (first, alive_at_the_river) in order.into_iter().zip([true, false]) {
+        let mut state = start.clone();
+        act(&mut state, first);
+        act(&mut state, Action::AnimateAura { aura_id: Some(wall) });
+        assert!(offers(&state, 0).contains(&Action::ChooseSquare { sq: Some(9) }));
+        assert_eq!(state.unit_index(wall).is_some(), alive_at_the_river, "{first:?}");
+        act(&mut state, Action::ChooseSquare { sq: None });
+        assert!(state.unit_index(wall).is_some());
+    }
+}
+
 #[test]
 fn the_attack_stays_visible_while_a_spell_cast_during_it_has_a_trigger() {
     let mut state = realm(["Sorcerer", "Enchantress"]);

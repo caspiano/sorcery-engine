@@ -638,6 +638,7 @@ fn policy_for_seat(
             | Action::OrderStartAuraTrigger { .. }
             | Action::OrderStartTargetedTrigger { .. }
             | Action::OrderCastReaction { .. }
+            | Action::OrderGrantedCastReaction { .. }
             | Action::OrderCastSiteReaction { .. }
             | Action::ChooseTarget { .. }
             | Action::OrderSummonSite { .. }

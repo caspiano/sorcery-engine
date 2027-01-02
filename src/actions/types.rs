@@ -604,6 +604,8 @@ pub enum Action {
     OrderStartAuraTrigger { aura_id: u16 },
     OrderStartTargetedTrigger { source_id: u16, target_id: u16 },
     OrderCastReaction { source_id: u16 },
+    /// The source has more than one of these triggers. This one is from `card`.
+    OrderGrantedCastReaction { source_id: u16, card: CardId },
     OrderCastSiteReaction { sq: u8 },
     ChooseTarget { target_id: Option<u16> },
     /// Select a realm square, possibly a void. None declines if offered.

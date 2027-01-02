@@ -106,7 +106,7 @@ the occupied run moves. Import `PullApartSource` from `sorcery_engine::game`.
 
 | Source | What happens at the gap |
 | --- | --- |
-| `PullApartSource::Avatar` | The acting avatar pays its printed cost. Lavamancer creates Rubble and damages nearby minions. |
+| `PullApartSource::Avatar` | The player pays the printed cost of the Avatar. Lavamancer creates Rubble and damages nearby minions. |
 | `PullApartSource::Site { hand_idx, copy_from: None }` | The player places the site, for example Rift Valley. |
 | `PullApartSource::Site { hand_idx, copy_from: Some(sq) }` | The player places a copy, for example Mirror Realm copying Rift Valley. The source square refers to the board before the shift. |
 
@@ -119,6 +119,18 @@ or column.
 `Action::ActivateAbility { source_id, ability }` binds the source to the
 typed input. A source can be a unit or an artifact. Use `Action::activate`
 when constructing an expected action for a trusted test.
+
+A unit can have the abilities of other cards, as *Vivien the Enchantress* does.
+It uses them through the same action, with its own ID as the source. If two of
+its abilities would give the same action, each borrowed one is offered as
+`Action::ActivateGranted { source_id, card, ability }` instead. Show the name of
+`card` to tell them apart. When a unit has two different triggers for the same
+cast, `OrderGrantedCastReaction { source_id, card }` replaces
+`OrderCastReaction` in the same way.
+
+A borrowed Avatar ability has no Avatar action of its own, so it uses these
+activations: `PlayOrDrawSite`, `PlayAtlas`, `FloodAndTeleport { sq }` and
+`PullApart { sq, direction }`.
 
 | Activation | What the operands mean |
 | --- | --- |

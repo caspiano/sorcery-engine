@@ -914,7 +914,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if matches!(action, Action::AnimateAura { .. }) {
         return Err(ActionError::InvalidChoice("no form or origin choice pending"));
     }
-    if matches!(action, Action::OrderCastReaction { .. } | Action::OrderCastSiteReaction { .. } | Action::ChooseTarget { .. }) {
+    if matches!(action, Action::OrderCastReaction { .. } | Action::OrderGrantedCastReaction { .. } | Action::OrderCastSiteReaction { .. } | Action::ChooseTarget { .. }) {
         return Err(ActionError::InvalidChoice("no cast reaction decision pending"));
     }
     if matches!(action, Action::ChooseUnitStep { .. }) {

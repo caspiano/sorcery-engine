@@ -37,6 +37,7 @@ ChooseArtifactPayment	turn_start	{ source_id: u16, other_id: Option<u16> }
 OrderStartAuraTrigger	turn_start	{ aura_id: u16 }
 OrderStartTargetedTrigger	turn_start	{ source_id: u16, target_id: u16 }
 OrderCastReaction	cast_reactions	{ source_id: u16 }
+OrderGrantedCastReaction	cast_reactions	{ source_id: u16, card: CardId }
 OrderCastSiteReaction	cast_reactions	{ sq: u8 }
 ChooseTarget	selection	{ target_id: Option<u16> }
 ChooseSquare	selection	{ sq: Option<u8> }
@@ -119,6 +120,7 @@ CastCarriedArtifact	artifact_cast	{ hand_idx: u8, unit_id: u16 }
 CastAura	aura	{ hand_idx: u8, anchor_sq: u8 }
 CastBorderAura	aura	{ hand_idx: u8, border: Border }
 ActivateAbility	ability	{ source_id: u16, ability: Activation }
+ActivateGranted	ability	{ source_id: u16, card: CardId, ability: Activation }
 CopyFromCemetery	cemetery	{ source_id: u16 }
 CastBuriedMagic	permanent_cast/buried_magic	{ owner: PlayerId, cemetery_idx: usize, card: CardId, origin: Option<Loc>, target: CastTarget }
 DeclineBuriedMagic	permanent_cast/buried_magic	-

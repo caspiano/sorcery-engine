@@ -66,7 +66,9 @@ pub(crate) struct Sources {
     sylvan: SmallVec<[u16; 1]>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     blessings: SmallVec<[crate::catalog::book_of_blessings::Blessing; 1]>,
-    fenvale: bool,
+    /// The cards that let the caster repeat the Genesis of a River, one for each trigger.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    rivers: SmallVec<[CardId; 1]>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     animators: SmallVec<[forms::Animator; 1]>,
     order: TriggerOrder<OpposingReaction, 4>,
@@ -84,7 +86,7 @@ enum Stage {
     Order,
     OwnOrder,
     Bind(Reaction),
-    Fenvale,
+    River(CardId),
     Orb(u16),
     ReturnFromCopy,
     /// A trigger resolved. Anything that can't survive dies before the next one.
@@ -103,7 +105,7 @@ enum Reaction {
     Sylvan(u16),
     Blessing(crate::catalog::book_of_blessings::Blessing),
     MobbedCourt(MobbedCourt),
-    Fenvale(u16),
+    River { caster: u16, ability: CardId },
     Orb(u16),
 }
 
@@ -111,14 +113,30 @@ impl Reaction {
     fn action(self) -> Action {
         match self {
             Self::Animation(animator) => Action::OrderCastReaction { source_id: animator.id },
+            Self::River { caster, .. } => Action::OrderCastReaction { source_id: caster },
             Self::Ring(source_id)
-            | Self::Fenvale(source_id)
             | Self::Orb(source_id)
             | Self::ThumbScrews(source_id)
             | Self::Sylvan(source_id) => Action::OrderCastReaction { source_id },
             Self::Blessing(blessing) => Action::OrderCastReaction { source_id: blessing.book },
             Self::MobbedCourt(court) => court.action(),
         }
+    }
+
+    /// The same, for a unit that has other triggers too. It can have them from several cards.
+    fn named(self) -> Action {
+        match self {
+            Self::Animation(animator) => Action::OrderGrantedCastReaction { source_id: animator.id, card: animator.ability },
+            Self::River { caster, ability } => Action::OrderGrantedCastReaction { source_id: caster, card: ability },
+            _ => self.action(),
+        }
+    }
+
+    /// How the player picks this trigger among the remaining ones.
+    fn choice(self, remaining: &[Self]) -> Action {
+        let (action, named) = (self.action(), self.named());
+        let shared = remaining.iter().any(|other| other.action() == action && other.named() != named);
+        if shared { named } else { action }
     }
 }
 
@@ -217,7 +235,7 @@ impl CastReactions {
         }
         let cast = self.progress.payload();
         match cast.stage {
-            Stage::Fenvale => Some(cast.sources.caster_card),
+            Stage::River(ability) => Some(ability),
             Stage::Bind(Reaction::Ring(id)) | Stage::Orb(id) =>
                 state.artifact_source(id).map(|a| a.card),
             Stage::Step(id) => Some(state.units[state.unit_index(id)?].card),
@@ -238,12 +256,12 @@ impl CastReactions {
         let cast = self.progress.payload();
         match cast.stage {
             Stage::Order => order_choices(&cast.sources.order, OpposingReaction::action),
-            Stage::OwnOrder => order_choices(&cast.own_order, Reaction::action),
-            Stage::Fenvale => fenvale_sites(state, &cast.sources)
+            Stage::OwnOrder => cast.own_choices(),
+            Stage::River(ability) => rivers(state, &cast.sources, ability)
                 .map(|site| Action::ChooseSquare { sq: Some(site.sq) })
                 .chain(std::iter::once(Action::ChooseSquare { sq: None }))
                 .collect(),
-            Stage::Bind(Reaction::Fenvale(_) | Reaction::Orb(_) | Reaction::ThumbScrews(_) | Reaction::Sylvan(_) | Reaction::Blessing(_) | Reaction::MobbedCourt(_)) => SmallVec::new(),
+            Stage::Bind(Reaction::River { .. } | Reaction::Orb(_) | Reaction::ThumbScrews(_) | Reaction::Sylvan(_) | Reaction::Blessing(_) | Reaction::MobbedCourt(_)) => SmallVec::new(),
             Stage::Orb(id) => cast.orb_choices(state, id),
             Stage::Bind(Reaction::Ring(_)) => ring_targets(state, &cast.sources)
                 .map(|target_id| Action::ChooseTarget {
@@ -458,7 +476,7 @@ impl Sources {
             thumb_screws: SmallVec::new(),
             sylvan: SmallVec::new(),
             blessings: SmallVec::new(),
-            fenvale: false,
+            rivers: SmallVec::new(),
             animators: SmallVec::new(),
             order: TriggerOrder::default(),
             own_courts: SmallVec::new(),
@@ -510,7 +528,8 @@ impl Sources {
     fn for_spell(state: &GameState, player: PlayerId, caster: u16, spell: CardId) -> Option<Self> {
         let unit = &state.units[state.unit_index(caster)?];
         let caster_card = unit.physical_card();
-        let fenvale = active_reaction(state, unit, |reaction| matches!(reaction, MayRepeatRiverGenesis { .. }).then_some(())).is_some();
+        let rivers: SmallVec<_> = crate::abilities_layer::trigger_sources(state, unit).into_iter()
+            .filter(|card| matches!(card.cast_reaction(), Some(MayRepeatRiverGenesis { .. }))).collect();
         let reactor = 1 - player;
         let mut order = TriggerOrder::default();
         if spell.def().cast_type() == crate::cards::CardType::Magic {
@@ -535,10 +554,10 @@ impl Sources {
         order.capture(&thumb_screws, |&(id, controller)| {
             (controller == reactor).then_some(OpposingReaction::Entity(id))
         });
-        (!order.remaining().is_empty() || !rings.is_empty() || !thumb_screws.is_empty() || fenvale).then_some(Self {
+        (!order.remaining().is_empty() || !rings.is_empty() || !thumb_screws.is_empty() || !rivers.is_empty()).then_some(Self {
             rings,
             thumb_screws,
-            fenvale,
+            rivers,
             order,
             ..Self::new(caster, caster_card, player, spell)
         })
@@ -585,8 +604,8 @@ impl Sources {
         for &animator in &self.animators {
             own_order.push(Reaction::Animation(animator));
         }
-        if self.fenvale {
-            own_order.push(Reaction::Fenvale(self.caster));
+        for &ability in &self.rivers {
+            own_order.push(Reaction::River { caster: self.caster, ability });
         }
         for &(id,_) in &self.rings {
             own_order.push(Reaction::Ring(id));
@@ -650,12 +669,16 @@ impl Cast {
     fn chooser(&self) -> PlayerId {
         if matches!(
             self.stage,
-            Stage::OwnOrder | Stage::Bind(_) | Stage::Fenvale | Stage::Orb(_)
+            Stage::OwnOrder | Stage::Bind(_) | Stage::River(_) | Stage::Orb(_)
         ) {
             self.player
         } else {
             self.sources.reactor
         }
+    }
+
+    fn own_choices(&self) -> SmallVec<[Action; 4]> {
+        order_choices(&self.own_order, |reaction| reaction.choice(self.own_order.remaining()))
     }
 
     fn magic(&self) -> Option<(&PreparedMagic, PlayerId)> {
@@ -836,16 +859,14 @@ fn resolve_thumb_screws<const TRACE: bool>(
     crate::effects::lose_life_to_artifact(state, victim, amount);
 }
 
-fn fenvale_sites<'a>(
+fn rivers<'a>(
     state: &'a GameState,
     sources: &Sources,
-) -> impl Iterator<Item = &'a crate::state::Site> {
+    ability: CardId,
+) -> impl Iterator<Item = &'a crate::state::Site> + use<'a> {
     let wrap = state.edges_connected();
     let area = sources.caster(state).map_or(0, |caster| {
-        let Some(diagonal) = crate::abilities_layer::rule(state, caster, |card| match card.cast_reaction() {
-            Some(MayRepeatRiverGenesis { diagonal }) => Some(diagonal),
-            _ => None,
-        }) else { return 0 };
+        let Some(MayRepeatRiverGenesis { diagonal }) = ability.cast_reaction() else { return 0 };
         locations(state, caster).fold(0, |area, at| area | if diagonal {nearby_mask(at.sq,wrap)} else {crate::grid::adjacent_area(at.sq,wrap)})
     });
     let eligible = area & !state.site_silence_mask();
@@ -1083,10 +1104,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .choose(|reaction| reaction.action() == action)
                 .expect("validated reaction order");
         }
-        (Stage::OwnOrder, Action::OrderCastReaction { .. } | Action::OrderCastSiteReaction { .. }) => {
+        (Stage::OwnOrder, Action::OrderCastReaction { .. } | Action::OrderGrantedCastReaction { .. } | Action::OrderCastSiteReaction { .. }) => {
+            let remaining = payload.own_order.clone();
             payload
                 .own_order
-                .choose(|reaction| reaction.action() == action)
+                .choose(|reaction| reaction.choice(remaining.remaining()) == action)
                 .expect("validated reaction order");
             payload.stage = Stage::Bind(payload.own_order.next_declared().unwrap());
         }
@@ -1098,13 +1120,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             payload.own_declared.push_back((reaction, aura_id));
             payload.stage = Stage::OwnOrder;
         }
-        (Stage::Fenvale, Action::ChooseSquare { sq }) => {
+        (Stage::River(ability), Action::ChooseSquare { sq }) => {
             payload.stage = Stage::Next;
             if let Some(sq) = sq {
                 let site = state.sites[usize::from(sq)].expect("validated River");
                 if TRACE {
                     trace.push(TraceHit {
-                        card: payload.sources.caster_card,
+                        card: ability,
                         controller: player,
                         hook_kind: crate::effects::HookKind::SpellCast,
                     });
@@ -1223,7 +1245,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                     };
                 }
                 Stage::OwnOrder => {
-                    if !cast.own_order.complete_if_forced() && order_choices(&cast.own_order, Reaction::action).len() > 1 {
+                    if !cast.own_order.complete_if_forced() && cast.own_choices().len() > 1 {
                         pending.wait(state);
                         return;
                     }
@@ -1236,12 +1258,12 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         Stage::Order
                     };
                 }
-                Stage::Bind(reaction @ (Reaction::Fenvale(_) | Reaction::Orb(_) | Reaction::ThumbScrews(_) | Reaction::Sylvan(_) | Reaction::Blessing(_) | Reaction::MobbedCourt(_))) => {
+                Stage::Bind(reaction @ (Reaction::River { .. } | Reaction::Orb(_) | Reaction::ThumbScrews(_) | Reaction::Sylvan(_) | Reaction::Blessing(_) | Reaction::MobbedCourt(_))) => {
                     // These triggers have no declaration target.
                     cast.own_declared.push_back((reaction, None));
                     cast.stage = Stage::OwnOrder;
                 }
-                Stage::Bind(_) | Stage::Fenvale => {
+                Stage::Bind(_) | Stage::River(_) => {
                     pending.wait(state);
                     return;
                 }
@@ -1327,9 +1349,9 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                                 });
                                 continue 'resume;
                             }
-                            (Reaction::Fenvale(_), _) => {
-                                if fenvale_sites(state, &cast.sources).next().is_some() {
-                                    cast.stage = Stage::Fenvale;
+                            (Reaction::River { ability, .. }, _) => {
+                                if rivers(state, &cast.sources, ability).next().is_some() {
+                                    cast.stage = Stage::River(ability);
                                 }
                             }
                             (Reaction::Orb(id), _) => cast.stage = Stage::Orb(id),
