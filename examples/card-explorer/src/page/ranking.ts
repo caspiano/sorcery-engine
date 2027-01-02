@@ -3,7 +3,7 @@ import { fold } from "../data/names";
 import { findRelation } from "../search/query-text";
 import { quote } from "../search/syntax";
 import { cardOf, related, relatedCards } from "./catalogue";
-import { button, byId, countButton, create, setPressed } from "./dom";
+import { button, byId, countButton, create, createSentence, setPressed } from "./dom";
 import { answerHelp, noPartnersText, relationHelp, relationTabs } from "./relation-text";
 import { setSelect } from "./select-menu";
 import { type Ranking, rowsMatching, searchBox, setQuery, state } from "./state";
@@ -108,7 +108,7 @@ function createCardPanel(ranking: Ranking): HTMLElement[] {
   }
   content.push(create("small", sourceText(ranking, forDeck)));
   const warning = ranking.field === "with" && !forDeck && noPartnersText(ranking.name!);
-  if (warning) content.push(create("p", warning));
+  if (warning) content.push(createSentence("p", warning, ranking.name!));
   return content;
 }
 

@@ -15,6 +15,20 @@ export function create<Tag extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/** A sentence that shows the name of a card in the font of card names. */
+export function createSentence(
+  tag: "small" | "p",
+  sentence: string,
+  cardName: string,
+): HTMLElement {
+  const element = create(tag);
+  sentence.split(cardName).forEach((text, index) => {
+    if (index) element.append(create("span", cardName, "card-name"));
+    element.append(text);
+  });
+  return element;
+}
+
 export function button(text: Content, onClick: () => void): HTMLButtonElement {
   const element = create("button", text);
   element.onclick = onClick;

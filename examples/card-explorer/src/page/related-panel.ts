@@ -13,7 +13,7 @@ import {
   relatedCards,
   rowOf,
 } from "./catalogue";
-import { button, countButton, create, setPressed } from "./dom";
+import { button, countButton, create, createSentence, setPressed } from "./dom";
 import { answerHelp, noPartnersText, relationHelp, relationTabs } from "./relation-text";
 import { setQuery, state } from "./state";
 
@@ -71,12 +71,12 @@ function createContent(card: Card, repaint: Repaint, openRelated: (name: string)
   }
   return [
     tabs,
-    create("small", introduction(card, fromOtherElement, shown.length > 0)),
+    createSentence("small", introduction(card, fromOtherElement, shown.length > 0), card.name),
     ...(ways.childElementCount ? [ways] : []),
     ...(elementTabs.childElementCount ? [elementTabs] : []),
     shown.length
       ? createStrip(inElement.slice(0, 10), openRelated)
-      : create("p", nothingFoundText(card, all.length)),
+      : createSentence("p", nothingFoundText(card, all.length), card.name),
   ];
 }
 
@@ -209,7 +209,7 @@ function createStrip(found: Found[], openRelated: (name: string) => void) {
     const open = button("", () => openRelated(name));
     open.className = "open";
     if (card.type === "Site") open.classList.add("site");
-    open.append(createFace(card), create("span", name), create("small", text));
+    open.append(createFace(card), create("span", name, "card-name"), create("small", text));
     if (card.owned != null) open.append(create("small", `${card.owned} owned`));
     strip.append(open);
   }
