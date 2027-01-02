@@ -168,7 +168,7 @@ article:hover {
   overflow-wrap: anywhere;
 }
 /* Symbols in the text, as tall as a capital */
-.rules .element svg {
+.element svg {
   display: inline-block;
   width: 0.95em;
   height: 0.95em;

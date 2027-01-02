@@ -26,7 +26,7 @@ export const createRules = (text: string) =>
 const digitOf = (circled: string) => circled.normalize("NFKC");
 
 /** Air and Fire point up, Earth and Water down. Air and Earth have a bar. */
-function createElementSymbol(name: string) {
+export function createElementSymbol(name: string) {
   const mark = create("span", null, "element");
   mark.style.color = `var(--${name.toLowerCase()})`;
   const pointsUp = name === "Air" || name === "Fire";

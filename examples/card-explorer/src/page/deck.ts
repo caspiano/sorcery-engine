@@ -11,7 +11,7 @@ import { resetSuggestions } from "./autocomplete";
 import { openCard } from "./card-dialog";
 import { cardOf, cardRows, knowsOwned, related, relatedCards, rowOf } from "./catalogue";
 import { createThumbnail } from "./card-view";
-import { createMana } from "./rules-text";
+import { createElementSymbol, createMana } from "./rules-text";
 import { problemsOf } from "../deck/rules";
 import { renderCurve } from "./curve";
 import { button, byId, create, createFold, plural, setPressed } from "./dom";
@@ -183,7 +183,7 @@ function showFittingCards() {
   setQuery(query.join(" "));
 }
 
-/** For each element: the most that one spell needs, and how many sites provide it. */
+/** For each element: the most that one spell needs, and the sites that provide it. */
 function renderElements(picks: PickedCard[]) {
   const lines = elements.flatMap((element) => {
     const threshold = ({ card }: PickedCard) => thresholdOf(card, element);
@@ -193,11 +193,19 @@ function renderElements(picks: PickedCard[]) {
     const highest = Math.max(0, ...spells.map(threshold));
     // Some sites provide two of an element.
     const provided = sites.reduce((sum, pick) => sum + threshold(pick) * pick.count, 0);
+    const symbol = createElementSymbol(element);
+    symbol.ariaHidden = "true";
+    const name = create("b");
+    name.append(symbol, element);
     const line = create("div");
     line.append(
-      create("b", element),
-      create("span", highest ? `needs ${highest}` : "not needed"),
-      create("span", plural(countCopies(sites), "site"), provided < highest ? "over" : ""),
+      name,
+      create("span", highest ? `spells need ${highest}` : ""),
+      create(
+        "span",
+        sites.length ? plural(countCopies(sites), "site") : "no sites",
+        provided < highest ? "over" : "",
+      ),
     );
     return [line];
   });
