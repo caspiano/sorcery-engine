@@ -7,8 +7,23 @@
 .step button {
   min-width: 26px;
   min-height: 26px;
+  display: grid;
+  place-content: center;
   padding: 0;
   border-color: var(--line);
+  /* The signs are drawn, because a font puts its + and − off centre. */
+  font-size: 0;
+}
+.step button::before,
+.step button:last-child::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 10px;
+  height: 2px;
+  background: currentColor;
+}
+.step button:last-child::after {
+  rotate: 90deg;
 }
 .step output {
   min-width: 26px;
