@@ -111,8 +111,18 @@
 .deck-strip .card-mark {
   box-shadow: none;
 }
-#deck .deck-strip .card-mark {
+.deck-strip .card-mark {
   cursor: pointer;
+}
+/* A slide along the strip is for its cards, and the page still scrolls up and down. */
+.deck-strip {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.deck-strip .current {
+  outline: 2px solid var(--ink);
+  z-index: 1;
 }
 .deck-strip .card-mark:hover {
   outline: 1px solid var(--ink);
@@ -205,6 +215,25 @@
   width: 26px;
   margin-right: 20px;
   text-align: center;
+}
+#deck #deckView h3 small {
+  width: auto;
+  min-width: 26px;
+  white-space: nowrap;
+}
+#deckView h3 .open {
+  margin: 0 auto 0 10px;
+  color: var(--link);
+}
+#addsTo {
+  margin-top: 8px;
+  padding: 2px 8px;
+  background: var(--hover);
+  border-color: var(--accent);
+  font-size: 12px;
+}
+#deckProblems:empty {
+  display: none;
 }
 #deckView > * ~ h3 {
   margin-top: 12px;
@@ -354,7 +383,12 @@ label.pick .open {
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--edge);
-  pointer-events: none;
+}
+/* A mouse moves through it, and a finger taps it to open the card. */
+@media (hover: hover) {
+  #preview {
+    pointer-events: none;
+  }
 }
 #preview .face {
   display: grid;
@@ -371,7 +405,7 @@ label.pick .open {
   display: block;
   margin-top: 4px;
 }
-#deckPack[aria-pressed="true"] {
+#deck #deckPack[aria-pressed="true"] {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 4px;

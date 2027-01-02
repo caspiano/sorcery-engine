@@ -1,3 +1,5 @@
+import type { DeckRule } from "../deck/rules";
+
 /** A card from `cards/catalogue.json`, joined with the engine's analysis by `build.ts`. */
 export interface Card {
   name: string;
@@ -16,8 +18,8 @@ export interface Card {
   token: boolean;
   /** The basic site that a trap is played as. */
   disguise: string | null;
-  /** An Avatar without an Atlas. */
-  sitesInSpellbook: boolean;
+  /** What it changes about building a deck. */
+  deckRules: DeckRule[];
   /** Image file name. Tokens have none. */
   art?: string;
   abilities: AnalysedAbility[];

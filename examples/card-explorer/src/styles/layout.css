@@ -142,6 +142,9 @@ aside {
   #panels .deck-strip {
     flex-wrap: nowrap;
     flex-basis: 100%;
+    /* Room for a finger, without a thicker strip */
+    padding-block: 15px;
+    margin-block: -8px -11px;
   }
   #panels .deck-strip span {
     flex: var(--cards) 0 0;

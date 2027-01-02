@@ -1,6 +1,6 @@
 import type { Row } from "../data/types";
 import { createSpelling } from "../data/values";
-import type { Copies } from "../deck/zones";
+import type { Copies, Pile } from "../deck/zones";
 import type { RelatedCards } from "../related/types";
 import { compile } from "../search/compile";
 import { addPart, type Filters, joinFilters, readFilters } from "../search/query-text";
@@ -31,6 +31,8 @@ export const state = {
   picks: new Map() as Copies,
   /** The cards outside the deck that some cards can bring in. */
   collection: new Map() as Copies,
+  /** Where + puts a card in the results. */
+  addsTo: "picks" as Pile,
 };
 
 export const searchBox = byId<HTMLInputElement>("q");

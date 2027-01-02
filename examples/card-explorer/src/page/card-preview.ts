@@ -4,7 +4,10 @@ import { createFace } from "./card-view";
 import { rowOf } from "./catalogue";
 import { byId, create } from "./dom";
 
-/* Shows a card while the pointer is on something that stands for it in the deck. */
+/*
+ * Shows a card while the pointer is on something that stands for it in the deck. A finger covers
+ * several marks of the strip at once, so it can slide along them, and the card stays afterwards.
+ */
 
 const gap = 12;
 const box = create("div");
@@ -20,18 +23,77 @@ export function setPreview(element: HTMLElement, { name }: Card, copies: number 
 export function setUpPreview() {
   document.body.append(box);
   document.addEventListener("pointerover", ({ target, pointerType }) => {
+    if (pointerType !== "mouse") return;
     const element = (target as Element).closest<HTMLElement>("[data-preview]");
-    if (element && pointerType === "mouse") show(element);
+    if (element) show(element);
     else box.hidden = true;
   });
-  for (const event of ["pointerdown", "scroll", "pointerleave"]) {
-    document.documentElement.addEventListener(event, () => (box.hidden = true), true);
-  }
-  // In the list the name opens the card. A mark does the same.
-  byId("deck").querySelector<HTMLElement>(".deck-strip")!.onclick = ({ target }) => {
-    const { preview } = (target as HTMLElement).dataset;
-    if (preview) openCard(rowOf(preview));
+  const hide = ({ target }: Event) => {
+    if (!box.contains(target as Node)) box.hidden = true;
   };
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("scroll", hide, true);
+  document.documentElement.addEventListener("pointerleave", ({ pointerType }) => {
+    if (pointerType === "mouse") box.hidden = true;
+  });
+  box.onclick = () => {
+    box.hidden = true;
+    openCard(rowOf(box.dataset.card!));
+  };
+  for (const strip of document.querySelectorAll<HTMLElement>(".deck-strip")) setUpStrip(strip);
+}
+
+/** A finger on the strip shows the nearest card, also while it slides. A mouse click opens it. */
+function setUpStrip(strip: HTMLElement) {
+  /** A finger moves a little in a tap as well. */
+  const slack = 6;
+  let startX: number | null = null;
+  let isTouch = false;
+  let current: HTMLElement | null = null;
+  const showNearest = ({ clientX, clientY }: MouseEvent) => {
+    const next = nearestMark(strip, clientX, clientY);
+    if (!next || next === current) return;
+    current?.classList.remove("current");
+    next.classList.add("current");
+    current = next;
+    show(next);
+  };
+  const stop = () => {
+    startX = null;
+    current?.classList.remove("current");
+    current = null;
+  };
+
+  strip.addEventListener("pointerdown", ({ pointerType, clientX }) => {
+    isTouch = pointerType !== "mouse";
+    startX = isTouch ? clientX : null;
+  });
+  strip.addEventListener("pointermove", (event) => {
+    if (startX == null || (!current && Math.abs(event.clientX - startX) < slack)) return;
+    strip.setPointerCapture(event.pointerId);
+    showNearest(event);
+  });
+  strip.addEventListener("pointerup", (event) => {
+    if (isTouch) showNearest(event);
+    stop();
+  });
+  strip.addEventListener("pointercancel", stop);
+  strip.addEventListener("click", ({ target }) => {
+    const { preview } = (target as HTMLElement).dataset;
+    if (preview && !isTouch) openCard(rowOf(preview));
+  });
+}
+
+function nearestMark(strip: HTMLElement, x: number, y: number) {
+  let nearest: HTMLElement | null = null;
+  let least = Infinity;
+  for (const mark of strip.querySelectorAll<HTMLElement>("[data-preview]")) {
+    const { left, right, top, bottom } = mark.getBoundingClientRect();
+    // The strip can have two rows, and the row under the finger comes first.
+    const distance = Math.abs(x - (left + right) / 2) + 1000 * Math.max(0, top - y, y - bottom);
+    if (distance < least) [nearest, least] = [mark, distance];
+  }
+  return nearest;
 }
 
 /** Beside the deck if there is room, else above or below the element. */
@@ -51,6 +113,7 @@ function show(element: HTMLElement) {
   box.replaceChildren(createFace(card), caption);
   box.classList.toggle("site", card.type === "Site");
   box.style.width = `${width}px`;
+  box.dataset.card = preview;
   box.hidden = false;
 
   const height = box.offsetHeight;

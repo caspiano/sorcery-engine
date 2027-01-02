@@ -662,8 +662,18 @@ mod tests {
         assert!(inventory["Valley"]["disguise"].is_null());
         assert_eq!(inventory["Skeleton"]["token"], true);
         assert_eq!(inventory["Spike Trap"]["token"], false);
-        let without_atlas: Vec<_> = inventory.iter().filter(|(_, row)| row["sites_in_spellbook"] == true).map(|(name, _)| *name).collect();
-        assert_eq!(without_atlas, ["Magician"]);
+        let deck_rules: Vec<_> = inventory.iter()
+            .flat_map(|(name, row)| row["deck_rules"].as_array().unwrap().iter().map(|rule| (*name, rule.as_str().unwrap())))
+            .collect();
+        assert_eq!(deck_rules, [
+            ("Duplicator", "requires_unique_pairs"),
+            ("Grey Wolves", "unlimited_copies"),
+            ("Magician", "sites_in_spellbook"),
+            ("Pathfinder", "requires_unique_atlas"),
+            ("Relentless Crowd", "unlimited_copies"),
+            ("Seeker", "distinct_marks"),
+            ("Treasure Map", "marked"),
+        ]);
         let aim = &inventory["Cherubim"]["declarations"][0];
         assert_eq!(aim["tag"], "aim");
         assert_eq!(aim["selector"], "paragraph");

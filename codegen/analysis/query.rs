@@ -4,6 +4,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Avatar policies that change which cards a deck may hold.
+const DECK_RULES: [&str; 2] = ["requires_unique_pairs", "requires_unique_atlas"];
+
 pub(crate) enum Query {
     All,
     LayerCycles,
@@ -254,7 +257,12 @@ impl Report {
             let entry = inventory.get_mut(card.name.as_str()).expect("missing printing declaration");
             entry["token"] = json!(token(card));
             entry["disguise"] = json!(trap_disguise(card));
-            entry["sites_in_spellbook"] = json!(catalog::core_plans::sites_in_spellbook(card));
+            let named = self.occurrences.iter().filter(|(_, occurrence)| occurrence.ability.card == card.name)
+                .filter_map(|(id, occurrence)| {
+                    let binding = self.plans.get(id)?.review(&occurrence.ability, &occurrence.effects).binding;
+                    DECK_RULES.into_iter().find(|rule| *rule == binding)
+                });
+            entry["deck_rules"] = json!(catalog::core_plans::deck_rules(card).into_iter().chain(named).collect::<Vec<_>>());
         }
         for (id, text) in &self.instructions {
             let card = &self.occurrences[id].ability.card;

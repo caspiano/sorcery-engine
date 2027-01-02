@@ -12,6 +12,7 @@ import { openCard } from "./card-dialog";
 import { cardOf, cardRows, knowsOwned, related, relatedCards, rowOf } from "./catalogue";
 import { createThumbnail } from "./card-view";
 import { createMana } from "./rules-text";
+import { problemsOf } from "../deck/rules";
 import { renderCurve } from "./curve";
 import { button, byId, create, createFold, plural, setPressed } from "./dom";
 import { setUpImport, showImport } from "./deck-import";
@@ -20,6 +21,7 @@ import { valueName } from "./field-names";
 import { setPreview, setUpPreview } from "./card-preview";
 import { clearPacked, createTick, packedCopies, readPacked, toPack } from "./packing";
 import {
+  addTo,
   cardsIn,
   copiesMissing,
   countCopies,
@@ -68,6 +70,7 @@ export function setUpDeck() {
     if (packing) tab = "cards";
     renderDeck("");
   };
+  byId("addsTo").onclick = () => addTo("picks");
   setUpImport(replaceDeck);
   readPacked();
   setUpPreview();
@@ -127,9 +130,14 @@ function renderDeck(text: string) {
     button.textContent = total ? `Deck ${total}` : "Deck";
     button.classList.toggle("filled", total > 0);
   }
+  renderAddsTo();
+
   const missing = copiesMissing();
+  const problems = problemsOf(state, cardOf);
+  const more = problems.length > 3 && `${problems.length - 3} more`;
   const hint = total ? "" : "Add cards with +, or import a deck.";
   note.textContent = [text, missing && `${missing} not owned`, hint].filter(Boolean).join(" · ");
+  byId("deckProblems").textContent = [...problems.slice(0, 3), more].filter(Boolean).join(" · ");
 
   renderProgress();
   byId("deckBody").hidden = !total;
@@ -224,7 +232,7 @@ function renderTab() {
 function renderCards() {
   const zones = zonesInDeck()
     .map((zone) => ({ zone, cards: cardsIn(zone).sort(byCost) }))
-    .filter(({ cards }) => cards.length);
+    .filter(({ zone, cards }) => cards.length || zone.pile === "collection");
   const extras = extrasFor(new Map([...state.collection, ...state.picks]));
   const names = zones.map(({ zone, cards }) => [zone.title, ...cards.map(({ card }) => card.name)]);
   // A tick stands for a number of copies.
@@ -234,28 +242,52 @@ function renderCards() {
     view.dataset.key = key;
     counts.clear();
     view.replaceChildren(
-      ...zones.flatMap(({ zone, cards }) => [
-        createHeading("h3", zone.title, zone),
-        ...createLines(zone, cards),
-      ]),
+      ...zones.flatMap(({ zone, cards }) => [createZoneHeading(zone), ...createLines(zone, cards)]),
       ...(extras.length ? [createExtras(extras)] : []),
     );
   }
-  for (const [count, zone] of counts) count.textContent = String(countCopies(cardsIn(zone)));
+  for (const [count, { zone, size }] of counts) {
+    const copies = countCopies(cardsIn(zone));
+    count.textContent = size ? `${copies} / ${size}` : String(copies);
+  }
 }
 
 const byCost = (a: PickedCard, b: PickedCard) =>
   (a.card.cost ?? 0) - (b.card.cost ?? 0) || a.card.name.localeCompare(b.card.name);
 
 /** The number in each heading, and the cards it counts. */
-const counts = new Map<HTMLElement, Zone>();
+const counts = new Map<HTMLElement, { zone: Zone; size?: number }>();
 
-function createHeading(tag: "h3" | "h4", title: string, zone: Zone) {
+function createHeading(tag: "h3" | "h4", title: string, zone: Zone, size?: number) {
   const count = create("small");
-  counts.set(count, zone);
+  counts.set(count, { zone, size });
   const heading = create(tag, title + " ");
   heading.append(count);
   return heading;
+}
+
+/** The Collection is not in the results by itself, so its heading leads there. */
+function createZoneHeading(zone: Zone) {
+  const heading = createHeading("h3", zone.title, zone, zone.size);
+  if (zone.pile !== "collection" || packing) return heading;
+  const add = button("Add", () => {
+    addTo("collection");
+    setQuery(searchBox.value);
+  });
+  add.className = "open";
+  add.setAttribute("aria-label", "Add cards to the Collection");
+  heading.insertBefore(add, heading.lastChild);
+  return heading;
+}
+
+/** While + is for the Collection, says so above the results. */
+function renderAddsTo() {
+  const collection = zonesInDeck().find(({ pile }) => pile === "collection")!;
+  const copies = countCopies(cardsIn(collection));
+  const note = byId("addsTo");
+  note.hidden = state.addsTo === "picks";
+  note.textContent = `Adding to the Collection · ${copies} / ${collection.size} ×`;
+  note.setAttribute("aria-label", "Add to the deck again");
 }
 
 /** Tokens and the sites under traps, which are not part of the deck. */

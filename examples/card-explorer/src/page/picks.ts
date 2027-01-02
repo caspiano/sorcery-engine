@@ -1,5 +1,6 @@
 import type { Card, Row } from "../data/types";
 import type { DeckIdeas } from "../related/synergies";
+import { whyNotAdd } from "../deck/rules";
 import { type Copies, type DeckCards, type Pile, type Zone, zonesOf } from "../deck/zones";
 import { abilityRows, cardOf, cardRows, hasCard, relatedCards, rowOf } from "./catalogue";
 import { button, create } from "./dom";
@@ -99,27 +100,38 @@ export const copiesMissing = () =>
 
 // Copies
 
-/** The − and + buttons beside a card. A token is never in a deck. */
-export function createStepper(card: Card, pile: Pile = "picks") {
-  const add = (copies: number) => () => {
-    const picks = new Map(state[pile]);
-    const total = (picks.get(card.name) ?? 0) + copies;
-    if (total > 0) picks.set(card.name, total);
-    else picks.delete(card.name);
-    setPicks({ [pile]: picks });
+/** The − and + buttons beside a card. Without a pile they follow `state.addsTo`. */
+export function createStepper(card: Card, pile?: Pile) {
+  const pileNow = () => pile ?? state.addsTo;
+  const change = (copies: number) => () => {
+    const cards = new Map(state[pileNow()]);
+    const total = (cards.get(card.name) ?? 0) + copies;
+    const replaced = copies > 0 && pileNow() === "picks" ? avatarToReplace(card) : undefined;
+    if (replaced) cards.delete(replaced);
+    if (total > 0) cards.set(card.name, total);
+    else cards.delete(card.name);
+    setPicks({ [pileNow()]: cards }, replaced && `${card.name} replaces ${replaced}`);
   };
-  const where = pile === "picks" ? "deck" : "Collection";
-  const less = button("−", add(-1));
-  less.setAttribute("aria-label", `Remove ${card.name} from the ${where}`);
-  const more = button("+", add(1));
-  more.setAttribute("aria-label", `Add ${card.name} to the ${where}`);
   const stepper = create("span", null, "step");
+  // A token is never in a deck.
   stepper.hidden = card.token;
   stepper.dataset.pick = card.name;
-  stepper.dataset.pile = pile;
-  stepper.append(less, create("output"), more);
+  if (pile) stepper.dataset.pile = pile;
+  stepper.append(button("−", change(-1)), create("output"), button("+", change(1)));
   updateStepper(stepper);
   return stepper;
+}
+
+/** A deck has one Avatar, so adding another takes the place of the first. */
+function avatarToReplace({ name, type }: Card) {
+  if (type !== "Avatar") return undefined;
+  return [...state.picks.keys()].find((other) => other !== name && cardOf(other).type === "Avatar");
+}
+
+/** Chooses where + in the results puts a card. */
+export function addTo(pile: Pile) {
+  state.addsTo = pile;
+  announce("");
 }
 
 /** Copies in the deck and the Collection together. */
@@ -128,11 +140,23 @@ const copiesNeeded = (name: string) =>
 
 function updateStepper(stepper: HTMLElement) {
   const name = stepper.dataset.pick!;
-  const copies = state[stepper.dataset.pile as Pile].get(name) ?? 0;
-  const { owned } = cardOf(name);
-  const tooMany = copies > 0 && owned != null && copiesNeeded(name) > owned;
+  const pile = (stepper.dataset.pile as Pile | undefined) ?? state.addsTo;
+  const where = pile === "picks" ? "deck" : "Collection";
+  const card = cardOf(name);
+  const copies = state[pile].get(name) ?? 0;
+  const limit =
+    pile === "picks" && avatarToReplace(card) ? undefined : whyNotAdd(card, pile, state, cardOf);
   stepper.dataset.n = String(copies);
-  stepper.querySelector("button")!.disabled = !copies;
+
+  const [less, more] = stepper.querySelectorAll("button");
+  less.disabled = !copies;
+  less.setAttribute("aria-label", `Remove ${name} from the ${where}`);
+  more.disabled = !!limit;
+  more.title = limit ?? "";
+  more.setAttribute("aria-label", `Add ${name} to the ${where}`);
+
+  const { owned } = card;
+  const tooMany = copies > 0 && owned != null && copiesNeeded(name) > owned;
   const output = stepper.querySelector("output")!;
   output.textContent = String(copies);
   output.classList.toggle("over", tooMany);

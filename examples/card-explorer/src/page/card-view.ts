@@ -98,7 +98,7 @@ export function createCardHeading(row: Row): HTMLElement[] {
   const collection = create("span", null, "beside");
   collection.append(create("small", "Collection"), createStepper(card, "collection"));
   const deck = create("span", null, "beside");
-  deck.append(create("small", "Deck"), createStepper(card));
+  deck.append(create("small", "Deck"), createStepper(card, "picks"));
   return [name, deck, collection, line];
 }
 

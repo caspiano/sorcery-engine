@@ -41,7 +41,7 @@ async function collectData(): Promise<PageData> {
       ...card,
       token: inventory[card.name].token,
       disguise: inventory[card.name].disguise,
-      sitesInSpellbook: inventory[card.name].sites_in_spellbook,
+      deckRules: inventory[card.name].deck_rules,
       abilities: own,
       seen: [],
       hits: [],
@@ -67,7 +67,7 @@ interface Inventory {
   [card: string]: {
     token: boolean;
     disguise: string | null;
-    sites_in_spellbook: boolean;
+    deck_rules: Card["deckRules"];
     instructions: { key: string; instruction: string }[];
   };
 }

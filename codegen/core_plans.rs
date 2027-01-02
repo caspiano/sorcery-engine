@@ -367,9 +367,21 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
     ENTRY_HAND_OR_CONTROL.emit(out, cards);
     out.push_str("impl crate::cards::CardId { pub fn uses_spellbook_for_sites(self)->bool {matches!(self.opening_hand(), Some(OpeningRule::Hand{sites_in_spellbook:true,..}))} }\n");
 }
-/// Whether an Avatar has no atlas and keeps its sites in the spellbook.
-pub(crate) fn sites_in_spellbook(c: &Card) -> bool {
-    bind(c, OPENING_HAND).is_some_and(|row| matches!(row.3, OpeningRule::Hand { sites_in_spellbook: true, .. }))
+/// What this printing changes about building a deck, for `DeckRules` in `src/deck.rs`.
+pub(crate) fn deck_rules(c: &Card) -> Vec<&'static str> {
+    let sites_in_spellbook =
+        bind(c, OPENING_HAND).is_some_and(|row| matches!(row.3, OpeningRule::Hand { sites_in_spellbook: true, .. }));
+    let distinct_marks =
+        bind(c, MAP_BONUS).is_some_and(|row| matches!(row.3, MapBonus::MarkedDocuments { distinct: true, .. }));
+    [
+        (sites_in_spellbook, "sites_in_spellbook"),
+        (distinct_marks, "distinct_marks"),
+        (bind(c, MARKED_REWARD).is_some(), "marked"),
+        (super::unlimited_copies(c), "unlimited_copies"),
+    ]
+    .into_iter()
+    .filter_map(|(applies, rule)| applies.then_some(rule))
+    .collect()
 }
 pub(super) fn projection(c: &Card, slots: &super::Slots, key: &str, line: &str) -> Option<(String, &'static str)> {
     static OWNERS: std::sync::OnceLock<Owners> = std::sync::OnceLock::new();
