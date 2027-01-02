@@ -2247,6 +2247,33 @@ fn telekinesis_picks_up_the_treasures() {
     assert_eq!(state.artifacts[0].carried_by, None);
 }
 
+// 13 Treasures of Britain act "When picked up". Telekinesis "snatches and picks up", and Thieving Magpie "may pick up
+// carried artifacts". Sneak Thief only steals, and Lord of Greed only "snatches".
+#[test]
+fn only_a_theft_that_picks_up_the_treasures_sets_them_off() {
+    for (thief, sets_off) in [("Telekinesis", true), ("Sneak Thief", false), ("Lord of Greed", false)] {
+        let mut state = realm();
+        let bearer = put(&mut state, "Foot Soldier", 1, 1, SURFACE);
+        let treasures = artifact(&mut state, "13 Treasures of Britain", 1, SURFACE, Some(bearer));
+        let drawn = state.players[0].hand.len();
+        let taker = if thief == "Telekinesis" {
+            cast(&mut state, thief, None, Some(treasures));
+            None
+        } else {
+            let id = put(&mut state, thief, 0, 1, SURFACE);
+            act(&mut state, if thief == "Sneak Thief" {
+                Action::ActivateAbility { source_id: id, ability: Activation::StealArtifact { artifact_id: treasures } }
+            } else { Action::EndTurn });
+            Some(id)
+        };
+        while sets_off && state.has_pending_response() {
+            choose(&mut state, |a| matches!(a, Action::DrawChoice { deck: DeckChoice::Spellbook } | Action::DeclareDrawSplit { sites: 0 }));
+        }
+        assert_eq!(state.artifacts[0].carried_by, taker, "{thief}");
+        assert_eq!(state.players[0].hand.len() - drawn, usize::from(sets_off), "{thief}");
+    }
+}
+
 #[test]
 fn salted_earth_takes_no_site_from_an_atlas_or_a_corner() {
     for salted in [false, true] {
