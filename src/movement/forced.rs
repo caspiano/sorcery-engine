@@ -346,7 +346,8 @@ impl ForcedMovement {
         if let Some((_, Some(arrival))) = state.minion_flights.entry.as_deref()
             && self.awaits_entry(arrival.id)
         {
-            self.flight_entry = state.minion_flights.entry.take();
+            let entry = state.minion_flights.entry.take().expect("the entry of this flight");
+            crate::summon::EntryBatch::append_parent(&mut self.flight_entry, entry);
         }
         self.drive::<TRACE, R>(state, registry, trace);
     }

@@ -388,7 +388,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let Pending { ctx, step } = frame.finish();
     resolve::<TRACE, R>(state, ctx, step, Some(action), registry, trace);
     if let Some(prompt) = state.minion_entry.prompt.as_mut() {
-        prompt.entry = entry;
+        if let Some(entry) = entry {
+            EntryBatch::append_parent(&mut prompt.entry, entry);
+        }
         return Ok(());
     }
     if let Some(entry) = entry {

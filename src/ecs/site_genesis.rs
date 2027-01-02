@@ -160,13 +160,6 @@ enum Resolution {
     OfferToken(TokenChoice),
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct EntryContinuation {
-    batch: EntryBatch,
-    arrival: Option<Arrival>,
-}
-
 /// Owns a single controller's Genesis batch from declaration through settlement.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -178,7 +171,7 @@ pub(crate) struct SiteGenesis {
     driver: Driver<(), Action, ()>,
     root: FrameId,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    entry: Option<EntryContinuation>,
+    entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     token: Option<TokenChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -300,7 +293,7 @@ pub(crate) fn start_desert<const TRACE: bool, R: ScriptRegistry>(
 
 impl SiteGenesis {
     pub(crate) fn defer_entry(&mut self, batch: EntryBatch, arrival: impl Into<Option<Arrival>>) {
-        self.entry = Some(EntryContinuation { batch, arrival: arrival.into() });
+        EntryBatch::append_parent(&mut self.entry, Box::new((batch, arrival.into())));
     }
 
     pub(crate) fn chooser(&self) -> Option<PlayerId> {
@@ -490,7 +483,7 @@ impl SiteGenesis {
 
         while !self.declared.is_empty() && state.phase != Phase::Over {
             let declared = self.declared.remove(0);
-            match resolve::<TRACE>(state, self.controller, declared, self.entry.as_mut(), trace) {
+            match resolve::<TRACE>(state, self.controller, declared, self.entry.as_mut().and_then(|entry| entry.1.as_mut()), trace) {
                 Resolution::Skipped => continue,
                 Resolution::Applied => check_state_based_with::<TRACE, R>(state, registry, trace),
                 Resolution::OfferToken(choice) => {
@@ -529,9 +522,8 @@ impl SiteGenesis {
             .expect("resolved Genesis frame");
         self.checkpoint(state);
         if let Some(entry) = self.entry.take() {
-            entry
-                .batch
-                .after_genesis::<TRACE, R>(entry.arrival, state, registry, trace);
+            let (batch, arrival) = *entry;
+            batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
             crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
             return false;
         }
@@ -581,7 +573,7 @@ fn resolve<const TRACE: bool>(
     state: &mut GameState,
     controller: PlayerId,
     declared: Declared,
-    entry: Option<&mut EntryContinuation>,
+    arrival: Option<&mut Arrival>,
     trace: &mut Vec<TraceHit>,
 ) -> Resolution {
     let Some(site) = declared
@@ -690,7 +682,7 @@ fn resolve<const TRACE: bool>(
             };
             record::<TRACE>(card, controller, trace);
             crate::movement::site::swap_sites::<TRACE>(state, site, target, controller, trace);
-            if let Some(arrival) = entry.and_then(|entry| entry.arrival.as_mut())
+            if let Some(arrival) = arrival
                 && let Some(slot) = state.unit_index(arrival.id)
                 && state.units[slot].sq == target.sq
             {

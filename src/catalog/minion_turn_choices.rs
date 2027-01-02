@@ -115,8 +115,9 @@ impl AfterDraw {
     pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        debug_assert!(state.minion_turn_choices.entry.is_none());
-        state.minion_turn_choices.entry = self.entry;
+        if let Some(entry) = self.entry {
+            EntryBatch::append_parent(&mut state.minion_turn_choices.entry, entry);
+        }
         advance_deck(state, self.player, self.remaining);
         finish_choice::<TRACE, R>(state, registry, trace);
     }

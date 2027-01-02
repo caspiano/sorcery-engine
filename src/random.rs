@@ -225,12 +225,12 @@ impl RandomPrompt {
     }
 
     pub(crate) fn defer_entries(&mut self, entries: EntryBatch) {
-        let follow_ups = self.follow_ups.get_or_insert_default();
-        assert!(
-            follow_ups.entries.is_none(),
-            "random prompt already has a summon batch"
-        );
-        follow_ups.entries = Some(entries);
+        let held = &mut self.follow_ups.get_or_insert_default().entries;
+        // What started last goes on first.
+        *held = Some(match held.take() {
+            Some(inner) => inner.then_resume(Box::new((entries, None))),
+            None => entries,
+        });
     }
 
     pub(crate) fn defer_arrival(&mut self, arrival: Arrival) {

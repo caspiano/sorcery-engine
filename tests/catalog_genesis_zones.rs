@@ -352,6 +352,36 @@ fn a_site_played_by_a_genesis_can_summon_a_minion_that_plays_another_site() {
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Raise Dead")]);
 }
 
+// Both players summon a Measurer at once. The Genesis of the first leads to another Boneyard, with another Measurer that plays
+// a site too. The other player's Measurer is still waiting, and then draws its site.
+#[test]
+fn a_minion_that_entered_at_the_same_time_keeps_its_genesis_through_two_nested_sites() {
+    let mut state = realm();
+    for sq in [7, 14, 18] {
+        void(&mut state, sq);
+    }
+    state.players[0].hand = vec![card("Boneyard")];
+    state.players[1].hand = vec![card("Boneyard"), card("Valley")];
+    for player in [0, 1, 1] {
+        state.players[player].cemetery.push(card("Reed Cord Measurer"));
+    }
+    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+    let mut squares = [18, 14].into_iter();
+    while !actions(&state, state.action_player()).contains(&Action::EndTurn) {
+        let player = state.action_player();
+        let offered = actions(&state, player);
+        let summon = offered.iter().copied().find(|a| matches!(a, Action::ChoosePlacement { placement: Some(_) }));
+        let choice = summon.unwrap_or_else(|| {
+            let sq = squares.next().unwrap_or_else(|| panic!("{offered:?}"));
+            Action::AvatarPlaySite { hand_idx: 0, sq }
+        });
+        act(&mut state, player, choice);
+    }
+    assert_eq!([7, 18, 14].map(|sq| state.sites[sq].unwrap().card), ["Boneyard", "Boneyard", "Valley"].map(card));
+    assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 3);
+    assert_eq!(state.players[0].hand, vec![card("Valley")], "each Genesis happens");
+}
+
 // Boulevard of Bones answers the new site with its own minion, while the site's Genesis asks for a choice.
 #[test]
 fn a_site_played_by_a_genesis_can_open_a_choice_and_set_off_another_site() {

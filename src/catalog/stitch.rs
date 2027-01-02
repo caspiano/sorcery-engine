@@ -265,7 +265,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn cancel_for(s: &mut GameState, id: u16) {
-    s.stitching.retain(|d| d.id != id)
+    while let Some(at) = s.stitching.iter().position(|d| d.id == id) {
+        if let Some(entry) = s.stitching.remove(at).and_then(|d| d.entry) {
+            crate::summon::EntryBatch::wait(entry, s);
+        }
+    }
 }
 
 
