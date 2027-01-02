@@ -118,6 +118,7 @@ mod redmane_hyena;
 mod rift_valley;
 mod riptide;
 mod river_of_flame;
+mod roots_of_yggdrasil;
 mod rowdy_boys;
 mod saint_of_redemption;
 mod scourge_zombies;

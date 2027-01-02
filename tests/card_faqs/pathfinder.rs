@@ -41,3 +41,30 @@ fn he_gets_no_mana_from_pristine_paradise_until_he_moves_off_it() {
         assert_eq!(state.available_mana(0), mana + off_it - 2, "{name}, after paying 2 for Blink");
     }
 }
+
+/// FAQ, Pathfinder, on having no sites after Roots of Yggdrasil destroyed everything: "Since it's not the first turn of the
+/// game, you aren't forced to play under yourself."
+#[test]
+fn without_sites_after_the_first_turn_he_can_play_to_an_adjacent_location() {
+    let mut state = realm_for("Pathfinder", "Sorcerer");
+    site(&mut state, 12, 0, "Roots of Yggdrasil");
+    let ally = put(&mut state, "Bosk Troll", 0, at(12, Surface));
+    cast_magic(&mut state, "Raze", Some(12), Some(ally));
+    assert!(state.sites.iter().flatten().all(|site| site.is_rubble));
+    state.players[0].atlas.push(card("Spire"));
+    let squares = |state: &GameState| -> Vec<u8> {
+        offers(state, 0).into_iter().filter_map(|action| match action {
+            Action::AvatarPlayAtlasSite { sq } => Some(sq),
+            _ => None,
+        }).collect()
+    };
+    for sq in [1, 3, 7] { assert!(squares(&state).contains(&sq), "{sq}"); }
+    let mut opening = state.clone();
+    opening.turn = 1;
+    assert_eq!(squares(&opening), [2], "the first site of the game goes under the Avatar");
+
+    act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 7 });
+    assert_eq!(state.sites[7].unwrap().card, card("Spire"));
+    let pathfinder = avatar(&state, 0);
+    assert_eq!(unit(&state, pathfinder).sq, 7);
+}
