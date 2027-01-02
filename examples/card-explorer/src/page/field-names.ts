@@ -56,34 +56,7 @@ const names: Record<string, string> = {
   binding: "Rule binding",
 };
 
-const help: Record<string, string> = {
-  does: "What the card does, in plain words. Limits are effects that stop or cap something.",
-  to: "Who or what an effect applies to. Pair it with a mechanic: does:draws to:opponent.",
-  symmetry:
-    "Symmetric effects treat both players alike, such as destroying everything. Asymmetric ones help or hurt one player. An effect on a card you choose is neither, and costs do not count. Each effect is judged on its own. Pair it with a mechanic: does:destroys symmetry:symmetric.",
-  hits: "What the card can remove, damage or shut down.",
-  removes:
-    "What the card can kill, damage, destroy, gain control of or move out of the realm. Leaves out cards that only silence, disable or tap.",
-  element: "Pick two for cards with both.",
-  elements: "How many different elements the card has. Try elements>=2.",
-  keyword: "Keywords printed on the card, excluding mentions in rules.",
-  power:
-    "Printed power. Where attack and defense differ, the rules use their average, rounded down. Try power>=4 or power>cost.",
-  hook: "When an ability runs, such as Genesis or Deathrite.",
-  scope: "Where the ability applies, such as Here or Adjacent.",
-  role: "Who or what the effect applies to.",
-  mode: "May means the engine considers it possible. It is not the printed “you may”.",
-  reads: "All checks, including the cost to cast.",
-  payment: "Checks tagged BeforePayment, including mana and threshold.",
-  otherread: "Excludes BeforePayment. Activation costs can still appear.",
-  writes: "What the ability changes, such as Water or Location.",
-  op: "Broad actions such as Read, Write and ForceStep.",
-  effect: "An operation and its arguments, such as Write.Location.Replace.",
-  binding: "The engine rule that implements the ability.",
-};
-
 export const fieldName = (field: string) => names[field] ?? capitalise(field);
-export const fieldHelp = (field: string) => help[field] ?? "";
 
 /** Words for a value of a field. */
 export const valueName = (field: string, value: unknown) =>

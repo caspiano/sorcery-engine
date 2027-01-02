@@ -20,8 +20,9 @@ import {
   togglePart,
 } from "../search/query-text";
 import { CURSOR } from "../search/syntax";
-import { button, byId, countButton, create } from "./dom";
-import { fieldHelp, fieldName, valueName } from "./field-names";
+import { button, byId, countButton, create, setPressed } from "./dom";
+import { fieldHelp } from "../search/field-help";
+import { fieldName, valueName } from "./field-names";
 import { setSelect } from "./select-menu";
 import {
   applyFilters,
@@ -86,7 +87,7 @@ export function cycleFilter(field: string, value: string, states: FilterState[])
 export function renderSidebar() {
   const field = fieldMenu.value;
   const selection = state.filters.selections.get(field);
-  byId("fieldHelp").textContent = fieldHelp(field);
+  renderHelp(field);
   valueSearch.placeholder = `Find ${fieldName(field).toLowerCase()}…`;
   byId("alternatives").hidden = !selection;
 
@@ -298,6 +299,23 @@ function partLabel({ tokens, text }: QueryPart): string | undefined {
   const other = fieldNamed(fold(right));
   const limit = numericFields.has(other) ? fieldName(other).toLowerCase() : right;
   return `${fieldName(fieldNamed(fold(left)))} ${comparisonSigns[operator]} ${limit}`;
+}
+
+/** What the field means, with terms to try. A term that is already in the query is on. */
+function renderHelp(field: string) {
+  const { text = "", examples = [] } = fieldHelp[field] ?? {};
+  const terms = examples.map((term, index) => {
+    const isOn = hasPart(searchBox.value, term);
+    const element = button(term, () => {
+      setQuery(togglePart(searchBox.value, term));
+      byId("fieldHelp").querySelectorAll("button")[index]?.focus();
+    });
+    element.className = "query-term";
+    element.title = isOn ? "Remove from the search" : "Add to the search";
+    setPressed(element, isOn);
+    return element;
+  });
+  byId("fieldHelp").replaceChildren(text, ...terms);
 }
 
 // Quick filters

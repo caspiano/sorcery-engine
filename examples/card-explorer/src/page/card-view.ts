@@ -4,7 +4,8 @@ import { describeAbility, type SearchLink } from "../wording";
 import { meta, rowOf } from "./catalogue";
 import { openCard } from "./card-dialog";
 import { button, create, createFold, plural } from "./dom";
-import { fieldHelp, plainName } from "./field-names";
+import { plainName } from "./field-names";
+import { fieldHelp } from "../search/field-help";
 import { createFitNote, createStepper } from "./picks";
 import { createRules } from "./rules-text";
 import { narrowBy, state } from "./state";
@@ -182,7 +183,7 @@ function createAbilityPanel(ability: Ability) {
     if (step.symmetry) {
       const symmetry = { text: step.symmetry, query: `symmetry:${step.symmetry}` };
       const separator = note.textContent ? " · " : "";
-      note.prepend(searchButton(symmetry, fieldHelp("symmetry")), separator);
+      note.prepend(searchButton(symmetry, fieldHelp.symmetry.text), separator);
     }
     const line = create("div", null, "does");
     line.append(names, create("span", [step.who, step.where].filter(Boolean).join(", ")), note);

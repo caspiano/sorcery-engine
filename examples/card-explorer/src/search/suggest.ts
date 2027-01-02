@@ -12,6 +12,7 @@ import {
 import { closestNames, fold } from "../data/names";
 import type { Ability, EffectGroup, Row } from "../data/types";
 import { type CompileOptions, compile, type Scope } from "./compile";
+import { fieldHelp } from "./field-help";
 import { CURSOR, isPunctuation, quote } from "./syntax";
 
 interface IndexedValue {
@@ -56,42 +57,14 @@ export interface SuggesterOptions extends Omit<CompileOptions, "collect"> {
   relations?: string[];
 }
 
-const fieldHelp: Record<string, string> = {
-  interacts: "Anything that gives, breaks, needs or has it · interacts:ward",
-  does: "What it does, in plain words · does:limits",
-  to: "Who the effect applies to · does:draws to:opponent",
-  symmetry: "Treats both players alike, or favors one · symmetry:symmetric",
-  hits: "What it can remove or stop",
-  removes: "What it can take out of the realm · removes:site",
-  counters: 'What answers a card or avatar · counters:"stops Cherubim"',
-  with: "Played with a card in public decks",
-  similar: "Similar rules to a card",
-  purpose: "Does the same job as a card",
-  keyword: "Printed keyword",
-  element: "Element · element:water element:fire for both",
-  elements: "How many elements · elements>=2",
-  scope: "Where the effect applies",
-  type: "Card type",
-  subtype: "Minion type or other subtype",
-  cost: "Mana cost · cost<=3",
-  power: "Power · power>=4 · power>cost",
-  attack: "Attack power",
-  defense: "Defense power",
-  hook: "Ability timing",
-  payment: "Checks before payment",
-  otherread: "Reads outside BeforePayment",
-  reads: "All checks including payment",
-  writes: "Game state changed by an ability",
-  name: "Card title",
-  word: "Whole word in the rules",
-  text: "Rules fragment or phrase",
-  owned: "Copies you own",
-  op: "Engine operation",
-  effect: "Operation and arguments",
-  read_at: "When a check happens",
-  min: "Lower quantity bound",
-  max: "Upper quantity bound",
-};
+/** One line, such as `How many elements the card has · elements>=2`. */
+function helpFor(field: string): string | undefined {
+  const help = fieldHelp[field];
+  return (
+    help &&
+    [help.text, help.examples?.find((term) => term.startsWith(field))].filter(Boolean).join(" · ")
+  );
+}
 
 /** Offered before anything is typed. */
 const firstFields =
@@ -249,7 +222,7 @@ function suggestFields(
     if (!values || best === NO_MATCH) continue;
     const label = field + ":";
     const detail =
-      fieldHelp[field] ??
+      helpFor(field) ??
       (numericFields.has(field) ? "Numeric filter · =  <  >  <=  >=" : `${values.size} values`);
     found.push({ label, insert: label, detail, isField: true, score: best * 10 });
   }

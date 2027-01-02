@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { checkSearch, rows, search, suggest, suggestions, testWithExtra } from "./helpers";
+import { fieldHelp } from "../src/search/field-help";
+import { checkSearch, related, rows, search, suggest, suggestions, testWithExtra } from "./helpers";
 
 const labels = (query: string) => suggestions(query).map((item) => item.label);
 const find = (query: string, label: string) =>
@@ -112,4 +113,11 @@ testWithExtra("the number beside an idea counts only cards that pass the other f
   assert.deepEqual(ideasFor("name:Riptide interacts:ward"), []);
   assert.deepEqual(ideasFor("name:Unknowncardxyz interacts:"), []);
   checkSearch("interacts:ward", { misses: ["Riptide"] });
+});
+
+test("every term in the field help finds cards", () => {
+  for (const [field, { examples = [] }] of Object.entries(fieldHelp)) {
+    if (!examples.length || (field === "counters" && !related.duels)) continue;
+    assert(search(examples.join(" ")).length, `${field}: ${examples.join(" ")}`);
+  }
 });
