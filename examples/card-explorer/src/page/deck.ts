@@ -191,11 +191,13 @@ function renderElements(picks: PickedCard[]) {
     const sites = picks.filter((pick) => pick.card.type === "Site" && threshold(pick));
     if (!spells.length && !sites.length) return [];
     const highest = Math.max(0, ...spells.map(threshold));
+    // Some sites provide two of an element.
+    const provided = sites.reduce((sum, pick) => sum + threshold(pick) * pick.count, 0);
     const line = create("div");
     line.append(
       create("b", element),
       create("span", highest ? `needs ${highest}` : "not needed"),
-      create("span", plural(countCopies(sites), "site"), highest && !sites.length ? "over" : ""),
+      create("span", plural(countCopies(sites), "site"), provided < highest ? "over" : ""),
     );
     return [line];
   });
