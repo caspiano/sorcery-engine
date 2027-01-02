@@ -134,7 +134,7 @@ pub(crate) fn caelestis_locations(
 
 pub(crate) fn activate_caelestis(
     state: &mut GameState,
-    index: usize,
+    unit: &Unit,
     ability_idx: u8,
     target_sq: Option<u8>,
     target_unit: Option<u16>,
@@ -142,16 +142,15 @@ pub(crate) fn activate_caelestis(
     if ability_idx != 0 || target_unit.is_some() {
         return Err("illegal Caelestis ability");
     }
-    let unit = state.units[index];
     let mut chosen = None;
-    caelestis_locations(state, &unit, |choice, at| {
+    caelestis_locations(state, unit, |choice, at| {
         if choice == target_sq {
             chosen = Some(at);
         }
     });
     let at = chosen.ok_or("Caelestis must be able to tap at the chosen location")?;
     let Some(crate::generated_rule_permissions::Interaction::TapNextFreeCastHere{dragon_only})=unit.card.interaction() else{return Err("missing price grant")};
-    state.units[index].tapped = true;
+    state.tap(unit.id);
     Grant::add(
         state,
         Rule::FreeDragonAtLocation {

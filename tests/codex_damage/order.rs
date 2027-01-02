@@ -134,7 +134,7 @@ fn adjacent_support_reaches_each_portion_but_stays_in_region() {
             if name == "Revered Revenant" {
                 get_mut(&mut s, ally).ward = true;
             } else {
-                s.persecutor_brand = Some(ally);
+                s.persecutor_brands = vec![ally];
             }
             let expected = if in_range(sq, false) { 3 } else { 0 };
             assert_eq!(s.unit_attack(get(&s, id)), expected, "{name} at {sq}");

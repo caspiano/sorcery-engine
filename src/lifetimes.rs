@@ -21,10 +21,10 @@ const A_ROUND: &[&str] = &[
 
 /// Names the turn on which it was used or happened, and counts only on that turn.
 const NAMES_ITS_TURN: &[&str] = &[
-    "artifact_used_turn", "borrowed_abilities.blades", "borrowed_abilities.dragonlord_used",
-    "borrowed_abilities.lies_used", "cemetery_copy_used_turn", "equipment_rules.avatar_of_fire_turn",
-    "forced_travel.blazing", "harbinger_used_turn", "identity_control.dungeons", "identity_control.snail_used",
-    "minion_drags.deaths", "minion_drags.throws", "orbs_copied", "site_spellcasters", "sites.cloud_city_flew_turn",
+    "artifact_used_turn", "borrowed_abilities.blades", 
+    "cemetery_copy_used_turn", "equipment_rules.avatar_of_fire_turn",
+    "forced_travel.blazing", "harbinger_used_turn", "identity_control.dungeons",
+    "minion_drags.deaths", "orbs_copied", "site_spellcasters", "sites.cloud_city_flew_turn",
     "sites.combat_turn", "templar_discount_used_turn", "units.door_turn", "units.plate_prevented_turn",
     "units.turtle_prevented_turn",
 ];

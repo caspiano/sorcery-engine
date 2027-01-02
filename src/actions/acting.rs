@@ -308,6 +308,8 @@ fn activators(state: &GameState, player: PlayerId, source_id: u16, ability: Acti
         | Activation::PlayAtlas { .. }
         | Activation::PlayAtlasInRift { .. }
         | Activation::RevealAtlas
+        | Activation::FloodAndTeleport { .. }
+        | Activation::PullApart { .. }
         | Activation::ApplyPenalty { .. }
         | Activation::FreeCaptive { .. }
         | Activation::BreakStealth

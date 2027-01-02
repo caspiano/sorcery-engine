@@ -213,7 +213,7 @@ pub(crate) fn locations_within_two_steps(state: &GameState, from: Loc) -> u32 {
 
 pub(crate) fn persecutor_choices(state: &GameState, source: &Unit, mut add: impl FnMut(Option<u8>, Option<u16>)) {
     let Some(crate::generated_rule_permissions::AvatarActivation::StepTowardClosestEvil { may_brand_enemy }) = source.card.avatar_activation() else { return };
-    if state.persecutor_used || source.is_disabled() || source.silenced {
+    if crate::abilities_layer::used_up(state, source.id, source.card) || source.is_disabled() || source.silenced {
         return;
     }
     for unit in &state.units {
@@ -541,20 +541,30 @@ fn offer_movement<R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn offer_avatar(state: &GameState, player: PlayerId, av: &Unit, out: &mut Vec<Action>) {
-    crate::catalog::water_avatar::offer(state, av, out);
-    crate::catalog::witch::offer(state, player, av, out);
-    crate::catalog::druid::offer(state, av, out);
-    crate::catalog::rift::offer_activation(state, av, out);
-    if av.card.avatar_activation().is_some() {
-        persecutor_choices(state, av, |target_sq, target_unit| {
+/// The Avatar's "Tap → Play or draw a site" and everything else that it can activate.
+fn offer_avatar(state: &GameState, player: PlayerId, av: &Unit, out: &mut Vec<Action>) {
+    offer_avatar_abilities(state, player, av, out);
+    offer_site_action(state, player, av, out);
+}
+
+/// What the Avatars activate, apart from "Tap → Play or draw a site". Any unit can have these abilities.
+pub(crate) fn offer_avatar_abilities(state: &GameState, player: PlayerId, host: &Unit, out: &mut Vec<Action>) {
+    crate::catalog::water_avatar::offer(state, host, out);
+    crate::catalog::witch::offer(state, player, host, out);
+    crate::catalog::druid::offer(state, host, out);
+    crate::catalog::rift::offer_activation(state, host, out);
+    if host.card.avatar_activation().is_some() {
+        persecutor_choices(state, host, |target_sq, target_unit| {
             out.push(Action::ActivateAbility {
-                source_id: av.id,
+                source_id: host.id,
                 ability: Activation::Printed { slot: 0, target_sq, target_unit },
             });
         });
     }
-    site_play::offer_atlas_sites(state, player, av, out);
+    site_play::offer_atlas_sites(state, player, host, out);
+}
+
+pub(crate) fn offer_site_action(state: &GameState, player: PlayerId, av: &Unit, out: &mut Vec<Action>) {
     site_play::offer_avatar_collection_sites(state, player, av, out);
     if site_play::can_play_hand_site(av) {
         offer_hand_sites(state, player, av, out);

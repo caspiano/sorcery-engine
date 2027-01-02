@@ -1063,7 +1063,7 @@ fn targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve() {
             }
             // A branded minion is Evil to our cards but can still bear Ward.
             let id = summon_token_at(&mut state, "Bosk Troll", 1, 8, Region::Surface).unwrap();
-            state.persecutor_brand = Some(id);
+            state.persecutor_brands = vec![id];
             if ward {
                 sorcery_engine::effects::grant_ward(&mut state, id);
                 assert!(unit(&state, id).ward);

@@ -47,12 +47,10 @@ impl Curses {
     }
 }
 
-fn can_curse(source: &Unit, player: PlayerId) -> bool {
-    source.is_avatar
-        && source.controller == player
-        && !source.tapped
+fn can_curse(state: &GameState, source: &Unit, player: PlayerId) -> bool {
+    source.controller == player
         && !source.silenced
-        && !source.is_disabled()
+        && state.can_pay_tap_cost(source)
         && matches!(source.card.relic_event(),Some(crate::generated_rule_permissions::RelicEvent::TapCurseAvatar{..}))
 }
 
@@ -61,7 +59,7 @@ fn can_target(source: &Unit, target: &Unit) -> bool {
 }
 
 pub(crate) fn offer(state: &GameState, player: PlayerId, source: &Unit, out: &mut Vec<Action>) {
-    if !can_curse(source, player) {
+    if !can_curse(state, source, player) {
         return;
     }
     for target in state
@@ -90,20 +88,18 @@ pub(crate) fn offer(state: &GameState, player: PlayerId, source: &Unit, out: &mu
 pub(crate) fn activate<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    source: Unit,
     target_id: u16,
     curse: Penalty,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let source_index = state.unit_index(source_id).ok_or("no Witch")?;
-    let source = state.units[source_index];
     let target_index = state.unit_index(target_id).ok_or("no curse target")?;
     let target = state.units[target_index];
-    if !can_curse(&source, player) || !can_target(&source, &target) {
+    if !can_curse(state, &source, player) || !can_target(&source, &target) {
         return Err("illegal Witch curse");
     }
     let Some(crate::generated_rule_permissions::RelicEvent::TapCurseAvatar{tax:cost,loss,penalty})=source.card.relic_event() else {return Err("missing curse")};
-    state.units[source_index].tapped = true;
+    state.tap(source.id);
     if TRACE {
         trace.push(TraceHit {
             card: source.card,

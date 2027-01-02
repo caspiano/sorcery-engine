@@ -35,10 +35,10 @@ pub(crate) enum Prompt {
     /// Bladedancer: attack a unit at her new location, offered as `AttackUnit` or `AttackUnitAt`,
     /// or decline with `ChooseEntity { entity_id: None }`.
     BladeAttack { player: PlayerId, unit: u16 },
-    /// Choose the first fighter or decline.
-    LiesFirst { player: PlayerId, lord: u16 },
+    /// Choose the first fighter or decline. `card` has the ability that `lord` uses.
+    LiesFirst { player: PlayerId, lord: u16, card: CardId },
     /// Lord of Lies: choose the second fighter at the same nearby location.
-    LiesSecond { player: PlayerId, lord: u16, first: u16 },
+    LiesSecond { player: PlayerId, lord: u16, card: CardId, first: u16 },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -52,9 +52,6 @@ pub(crate) struct Effects {
     /// Each player's set-aside Unique Dragon.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_unset"))]
     pub(crate) set_aside: [Option<CardId>; 2],
-    /// (Dragonlord, turn) pairs that used the ability.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(super) dragonlord_used: Vec<(u16, u16)>,
     /// (Realm-Eater, sites eaten and not yet digested).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) eaten: Vec<(u16, u8)>,
@@ -64,9 +61,6 @@ pub(crate) struct Effects {
     /// Bladedancers that made their first attack this turn and have not finished the follow-up.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) blades: Vec<Blade>,
-    /// (Lord of Lies, turn) pairs that used the once-per-turn fight.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(super) lies_used: Vec<(u16, u16)>,
 }
 
 impl Effects {
@@ -74,11 +68,9 @@ impl Effects {
         prompt: None,
         busts: Vec::new(),
         set_aside: [None; 2],
-        dragonlord_used: Vec::new(),
         eaten: Vec::new(),
         devour: Vec::new(),
         blades: Vec::new(),
-        lies_used: Vec::new(),
     };
 }
 
@@ -102,19 +94,17 @@ impl Effects {
         self.prompt.is_none()
             && self.busts.is_empty()
             && self.set_aside.iter().all(Option::is_none)
-            && self.dragonlord_used.is_empty()
             && self.eaten.is_empty()
             && self.devour.is_empty()
             && self.blades.is_empty()
-            && self.lies_used.is_empty()
     }
 }
 
 impl Prompt {
-    /// The unit whose ability asks for a target.
-    pub(crate) fn targeting_unit(self) -> Option<u16> {
+    /// The card whose ability asks for a target.
+    pub(crate) fn targeting_card(self) -> Option<CardId> {
         match self {
-            Self::LiesFirst { lord, .. } | Self::LiesSecond { lord, .. } => Some(lord),
+            Self::LiesFirst { card, .. } | Self::LiesSecond { card, .. } => Some(card),
             _ => None,
         }
     }
@@ -150,16 +140,16 @@ impl AccessPayload for Prompt {
                 }
                 offer(Action::ChooseEntity { entity_id: None });
             }
-            Self::LiesFirst { lord, .. } => {
+            Self::LiesFirst { lord, card, .. } | Self::LiesSecond { lord, card, .. } => {
                 offer(Action::ChooseTarget { target_id: None });
-                for a in fighter_choices(state, lord, None) {
-                    offer(Action::ChooseTarget { target_id: Some(a) });
-                }
-            }
-            Self::LiesSecond { lord, first, .. } => {
-                offer(Action::ChooseTarget { target_id: None });
-                for b in fighter_choices(state, lord, Some(first)) {
-                    offer(Action::ChooseTarget { target_id: Some(b) });
+                let first = match self {
+                    Self::LiesSecond { first, .. } => Some(first),
+                    _ => None,
+                };
+                if let Some(lord) = crate::abilities_layer::host_of(state, lord, card) {
+                    for fighter in fighter_choices(state, &lord, first) {
+                        offer(Action::ChooseTarget { target_id: Some(fighter) });
+                    }
                 }
             }
             Self::Bust { cost, .. } => {
@@ -236,19 +226,17 @@ pub(crate) fn respond<const TRACE: bool, R: crate::effects::ScriptRegistry>(
             state.borrowed_abilities.blades.retain(|b| b.unit != unit);
         }
         (Prompt::LiesFirst { .. } | Prompt::LiesSecond { .. }, Action::ChooseTarget { target_id: None }) => {}
-        (Prompt::LiesFirst { lord, .. }, Action::ChooseTarget { target_id: Some(first) }) => {
-            let prompt = Prompt::LiesSecond { player, lord, first };
+        (Prompt::LiesFirst { lord, card, .. }, Action::ChooseTarget { target_id: Some(first) }) => {
+            let prompt = Prompt::LiesSecond { player, lord, card, first };
             state.borrowed_abilities.prompt = Some(AccessPrompt::new(state, prompt));
         }
-        (Prompt::LiesSecond { lord, first, .. }, Action::ChooseTarget { target_id: Some(second) }) => {
+        (Prompt::LiesSecond { lord, card, first, .. }, Action::ChooseTarget { target_id: Some(second) }) => {
             let (a, b) = (state.unit_index(first), state.unit_index(second));
             if let (Some(a), Some(b)) = (a, b) {
-                let source = &state.units[state.unit_index(lord).ok_or("missing unit")?];
+                let source = crate::abilities_layer::host_of(state, lord, card).ok_or("missing unit")?;
                 let actor = source.controller;
-                if let Some(at) = lies_location(state, source, &state.units[a], &state.units[b]) {
-                    let turn = state.turn;
-                    state.borrowed_abilities.lies_used.retain(|&(_, t)| t == turn);
-                    state.borrowed_abilities.lies_used.push((lord, turn));
+                if let Some(at) = lies_location(state, &source, &state.units[a], &state.units[b]) {
+                    crate::abilities_layer::use_up(state, lord, card);
                     crate::actions::acting::Actors::unit(lord).activate(state, |state| {
                         // Both units are targeted at commitment. Resolve both Wards even if
                         // one prevents the pair from fighting.
@@ -303,13 +291,18 @@ pub(crate) fn may_derive(state: &GameState, unit: &Unit) -> bool {
     !state.borrowed_abilities.busts.is_empty() || (!unit.silenced && is_vivien(unit))
 }
 
-/// Cards `unit` borrows abilities from by rule, not by a stored grant.
-pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList) {
+/// The cards whose abilities `unit` has from a Pallid Bust that it carries.
+pub(crate) fn bust_grants(state: &GameState, unit: &Unit, out: &mut CardList) {
     if !state.borrowed_abilities.busts.is_empty() {
         out.extend(bust_cards(state, unit, false));
     }
-    if !unit.silenced && is_vivien(unit) {
-        out.extend(vivien_cards(state, unit.card, Some(unit.id)));
+}
+
+/// The cards whose abilities `unit` has from Vivien's text, its own or one of the cards that it already borrows.
+pub(crate) fn realm_grants(state: &GameState, unit: &Unit, out: &mut CardList) {
+    let own = (!unit.silenced).then_some(unit.card);
+    if let Some(vivien) = own.into_iter().chain(out.iter().copied()).find(|&card| copies_realm(card)) {
+        out.extend(vivien_cards(state, vivien, Some(unit.id)));
     }
 }
 
@@ -343,7 +336,8 @@ pub fn set_aside_dragon(state: &mut GameState, player: PlayerId, card: CardId) -
     true
 }
 
-/// The Dragon `player`'s Dragonlord can borrow now, if the ability is available.
+/// The Dragon `player`'s Dragonlord can borrow now, if the ability is available. Only the Dragonlord set a
+/// Dragon aside before setup, so the ability does nothing for another unit that has it.
 fn dragonlord_dragon(state: &GameState, player: PlayerId, unit: &Unit) -> Option<(CardId, u8, Lifetime)> {
     let SetAsideDragon { mana, threshold, until, .. } = unit.card.borrowing()? else { return None };
     if state.active_player != player
@@ -352,7 +346,7 @@ fn dragonlord_dragon(state: &GameState, player: PlayerId, unit: &Unit) -> Option
         || !unit.is_avatar
         || unit.silenced
         || unit.is_disabled()
-        || state.borrowed_abilities.dragonlord_used.contains(&(unit.id, state.turn))
+        || crate::abilities_layer::used_up(state, unit.id, unit.card)
     {
         return None;
     }
@@ -371,7 +365,6 @@ pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: 
     if lies_ready(state, player, unit) {
         out.push(Action::activate(unit.id, Activation::StartFight));
     }
-    if !unit.is_avatar || unit.controller != player { return; }
     if digest_ready(state, player, unit) {
         out.push(Action::activate(unit.id, Activation::DigestSite));
     }
@@ -388,24 +381,22 @@ pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: 
 pub(crate) fn activate_ability<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     ability: Activation,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), ActionError> {
-    let index = state.unit_index(source_id).ok_or("missing unit")?;
-    let unit = state.units[index];
     match ability {
         Activation::StartFight if lies_ready(state, player, &unit) => {
-            let prompt = Prompt::LiesFirst { player, lord: source_id };
+            let prompt = Prompt::LiesFirst { player, lord: unit.id, card: unit.card };
             state.borrowed_abilities.prompt = Some(AccessPrompt::new(state, prompt));
         }
         Activation::DigestSite if digest_ready(state, player, &unit) => {
             let Some(DestroyStruckSite { digest, .. }) = unit.card.borrowing() else {
                 return Err(ActionError::RuleViolation("invalid digest source"));
             };
-            state.units[index].tapped = true;
+            state.tap(unit.id);
             state.borrowed_abilities.eaten.retain_mut(|(id, count)| {
-                if *id != source_id { return true; }
+                if *id != unit.id { return true; }
                 *count = count.saturating_sub(digest);
                 *count != 0
             });
@@ -420,17 +411,17 @@ pub(crate) fn activate_ability<const TRACE: bool>(
             state.record_mana_spent(player, mana);
             let mask = state.players[seat].remove_collection_card(index, crate::access_fee::Fee::PAID);
             state.players[seat].banished.push(mask);
-            grant_abilities(state, source_id, mask, until.into());
+            // "Mask yourself": the player's Avatar puts on the mask, whichever unit has the ability.
+            let avatar = state.players[seat].avatar_unit_id;
+            grant_abilities(state, avatar, mask, until.into());
         }
         Activation::BorrowSetAside => {
             let (card, mana, until) = dragonlord_dragon(state, player, &unit).ok_or("illegal ability")?;
             if !state.pay_mana(player, mana) {
                 return Err(ActionError::InsufficientResources("insufficient mana"));
             }
-            let turn = state.turn;
-            state.borrowed_abilities.dragonlord_used.retain(|&(_, t)| t == turn);
-            state.borrowed_abilities.dragonlord_used.push((source_id, turn));
-            grant_abilities(state, source_id, card, until.into());
+            crate::abilities_layer::use_up(state, unit.id, unit.card);
+            grant_abilities(state, unit.id, card, until.into());
         }
         _ => return Err(ActionError::RuleViolation("illegal ability")),
     }
@@ -444,7 +435,6 @@ fn mask_cost(state: &GameState, player: PlayerId, unit: &Unit) -> Option<(u16, L
     (state.active_player == player
         && state.phase == crate::state::Phase::Main
         && unit.controller == player
-        && unit.is_avatar
         && !unit.silenced
         && !unit.is_disabled()
         && state.available_mana(player) >= cost)
@@ -469,10 +459,8 @@ fn digest_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     state.active_player == player
         && state.phase == crate::state::Phase::Main
         && unit.controller == player
-        && unit.is_avatar
-        && !unit.tapped
         && !unit.silenced
-        && !unit.is_disabled()
+        && state.can_pay_tap_cost(unit)
         && matches!(unit.card.borrowing(), Some(DestroyStruckSite { digest: 1.., .. }))
         && eaten_by(state, unit.id) > 0
 }
@@ -480,14 +468,13 @@ fn digest_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
 /// A unit struck an undefended site. A Realm-Eater destroys it once the attack has resolved.
 pub(crate) fn on_site_struck(state: &mut GameState, attacker: u16, sq: u8) {
     let Some(host) = state.unit_index(attacker).map(|i| &state.units[i]) else { return };
-    if !host.is_avatar || host.silenced || host.is_disabled() { return; }
+    let eats = crate::abilities_layer::active_rule(state, host, |card| match card.borrowing() {
+        Some(DestroyStruckSite { immobilize, .. }) => Some(immobilize),
+        _ => None,
+    });
+    let Some(immobilize) = eats else { return };
     let Some(site) = state.sites[usize::from(sq)].filter(|site| !site.is_rubble) else { return };
-    for card in crate::abilities_layer::cards(state, host) {
-        if let Some(DestroyStruckSite { immobilize, .. }) = card.borrowing() {
-            state.borrowed_abilities.devour.push((attacker, site.into(), immobilize));
-            break;
-        }
-    }
+    state.borrowed_abilities.devour.push((attacker, site.into(), immobilize));
 }
 
 /// Destroys the sites Realm-Eaters struck, once nothing else is pending.
@@ -541,8 +528,7 @@ pub(crate) fn eaten_keywords(state: &GameState, unit: &Unit) -> u32 {
 pub(crate) fn on_attack_declared(state: &mut GameState, index: usize) {
     let unit = state.units[index];
     if unit.turn_actions & Unit::ATTACKED == 0
-        && unit.is_avatar
-        && crate::abilities_layer::has_rule(state, &unit, |card| matches!(card.borrowing(), Some(StepAfterFirstAttack { .. })))
+        && crate::abilities_layer::has_active_rule(state, &unit, |card| matches!(card.borrowing(), Some(StepAfterFirstAttack { .. })))
     {
         let turn = state.turn;
         state.borrowed_abilities.blades.retain(|b| b.turn == turn && b.unit != unit.id);
@@ -587,8 +573,8 @@ fn open_blade_prompt(state: &mut GameState) {
     state.borrowed_abilities.blades.retain(|b| b.turn == turn);
     while let Some(&blade) = state.borrowed_abilities.blades.first() {
         let live = state.unit_index(blade.unit).map(|i| state.units[i]).filter(|u| {
-            u.is_alive() && u.is_avatar && !u.silenced && !u.is_disabled()
-                && crate::abilities_layer::has_rule(state, u, |card| matches!(card.borrowing(), Some(StepAfterFirstAttack { may_attack }) if !blade.stepped || may_attack))
+            u.is_alive()
+                && crate::abilities_layer::has_active_rule(state, u, |card| matches!(card.borrowing(), Some(StepAfterFirstAttack { may_attack }) if !blade.stepped || may_attack))
         });
         let prompt = live.and_then(|u| {
             if blade.stepped {
@@ -631,12 +617,11 @@ fn lies_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     state.active_player == player
         && state.phase == crate::state::Phase::Main
         && unit.controller == player
-        && !unit.is_avatar
         && !unit.silenced
         && !unit.is_disabled()
         && matches!(unit.card.borrowing(), Some(FightOtherUnits { .. }))
-        && !state.borrowed_abilities.lies_used.contains(&(unit.id, state.turn))
-        && fighter_choices(state, unit.id, None).next().is_some()
+        && !crate::abilities_layer::used_up(state, unit.id, unit.card)
+        && fighter_choices(state, unit, None).next().is_some()
 }
 
 /// The location where `a` and `b` share a spot nearby the Lord, if they can be made to fight.
@@ -658,11 +643,9 @@ fn lies_location(state: &GameState, lord: &Unit, a: &Unit, b: &Unit) -> Option<c
 }
 
 /// Iterate in realm order and stop at the first legal partner for each first choice.
-fn fighter_choices(state: &GameState, source: u16, first: Option<u16>) -> impl Iterator<Item = u16> + '_ {
-    let source = state.unit_index(source).map(|i| &state.units[i]);
+fn fighter_choices<'a>(state: &'a GameState, lord: &'a Unit, first: Option<u16>) -> impl Iterator<Item = u16> + 'a {
     let partner = first.map(|id| state.unit_index(id));
     state.units.iter().filter_map(move |candidate| {
-        let lord = source?;
         let legal = match partner {
             None => state.units.iter().any(|other| lies_location(state, lord, candidate, other).is_some()),
             Some(index) => lies_location(state, lord, &state.units[index?], candidate).is_some(),
@@ -673,8 +656,12 @@ fn fighter_choices(state: &GameState, source: u16, first: Option<u16>) -> impl I
 
 // --- Vivien the Enchantress ---
 
+fn copies_realm(card: CardId) -> bool {
+    matches!(card.borrowing(), Some(PrintedInRealm { .. }))
+}
+
 fn is_vivien(unit: &Unit) -> bool {
-    matches!(unit.card.borrowing(), Some(PrintedInRealm { .. }))
+    copies_realm(unit.card)
 }
 
 /// Cards of the other Avatars and printed Spellcasters in the realm, wherever Vivien is, 1 for each unit.

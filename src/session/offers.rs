@@ -124,13 +124,13 @@ pub(super) enum Reply {
 }
 
 pub(super) fn commit_reveals_atlas(state: &GameState, source: u16) -> bool {
-    let Some(index) = state.unit_index(source) else {
-        return false;
-    };
-    let card = state.units[index].card;
-    card.plays_only_from_atlas()
-        || card.genesis_zone_rule()
-            == Some(crate::catalog::genesis_zones::GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
+    state.live_unit(source).is_some_and(|unit| {
+        crate::abilities_layer::has_rule(state, &unit, |card| {
+            card.plays_only_from_atlas()
+                || card.genesis_zone_rule()
+                    == Some(crate::catalog::genesis_zones::GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
+        })
+    })
 }
 
 fn atlas_source(state: &GameState, player: u8, action: Action) -> Option<u16> {

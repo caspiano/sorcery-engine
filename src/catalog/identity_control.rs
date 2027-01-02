@@ -33,9 +33,6 @@ pub(crate) struct Effects {
     /// Temporary copies, reverted at the start of `until`'s turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) becomings: Vec<Becoming>,
-    /// Assimilator Snails (unit, turn) that have used their ability.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(super) snail_used: Vec<(u16, u16)>,
     /// Puppet Master control, kept while the master is in the realm.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) puppets: Vec<Puppet>,
@@ -50,7 +47,6 @@ impl Effects {
         dungeons: Vec::new(),
         drags: Vec::new(),
         becomings: Vec::new(),
-        snail_used: Vec::new(),
         puppets: Vec::new(),
         truces: Vec::new(),
     };
@@ -63,7 +59,6 @@ impl Effects {
             && self.dungeons.is_empty()
             && self.drags.is_empty()
             && self.becomings.is_empty()
-            && self.snail_used.is_empty()
             && self.puppets.is_empty()
             && self.truces.is_empty()
     }
@@ -424,7 +419,7 @@ fn copy_candidates<'a>(
     };
     let Some(seat) = state.players.get(usize::from(owner)) else { return &[] };
     if source.controller != player || source.silenced || source.is_disabled()
-        || state.identity_control.snail_used.contains(&(source.id, state.turn))
+        || crate::abilities_layer::used_up(state, source.id, source.card)
         || state.unit_cannot_be_modified(source)
         || (!both_cemeteries && owner != player)
         || !state.can_pay_access(player, 0)
@@ -439,10 +434,16 @@ fn can_copy(card: CardId) -> bool {
     card.def().cast_type() == CardType::Minion && crate::ecs::geometry::Footprint::for_entry(card).is_none()
 }
 
-fn control_target(state: &GameState, avatar: &Unit, target: &Unit) -> bool {
-    let Some(AvatarDiscardToControl { diagonal }) = target.card.change_control() else { return false };
-    !target.is_avatar && !target.silenced && !target.is_disabled()
-        && crate::ecs::geometry::in_proximity(state, avatar, target, diagonal)
+/// The card that lets this Avatar take control of the minion that has its ability.
+fn control_card(state: &GameState, avatar: &Unit, target: &Unit) -> Option<CardId> {
+    if target.is_avatar {
+        return None;
+    }
+    crate::abilities_layer::active_rule(state, target, |card| match card.change_control() {
+        Some(AvatarDiscardToControl { diagonal })
+            if crate::ecs::geometry::in_proximity(state, avatar, target, diagonal) => Some(card),
+        _ => None,
+    })
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
@@ -450,19 +451,26 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
         return;
     }
     for source in &state.units {
-        for owner in 0..2 {
-            for (index, &card) in copy_candidates(state, player, source, owner).iter().enumerate() {
-                if can_copy(card) {
-                    out.push(Action::activate(source.id, Activation::CopyDeadMinion { owner, index }));
-                }
-            }
-        }
+        offer_host(state, player, source, out);
     }
     let Some(avatar) = state.avatar_of(player) else { return };
     for target in &state.units {
-        if control_target(state, avatar, target) {
+        if control_card(state, avatar, target).is_some() {
             for hand_idx in 0..state.players[usize::from(player)].hand.len() {
                 out.push(Action::activate(avatar.id, Activation::DiscardForControl { unit_id: target.id, hand_idx }));
+            }
+        }
+    }
+}
+
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, source: &Unit, out: &mut Vec<Action>) {
+    if state.active_player != player || state.phase != Phase::Main {
+        return;
+    }
+    for owner in 0..2 {
+        for (index, &card) in copy_candidates(state, player, source, owner).iter().enumerate() {
+            if can_copy(card) {
+                out.push(Action::activate(source.id, Activation::CopyDeadMinion { owner, index }));
             }
         }
     }
@@ -471,7 +479,7 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
 pub(crate) fn activate_ability<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    source: Unit,
     ability: Activation,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
@@ -480,7 +488,6 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     }
     match ability {
         Activation::CopyDeadMinion { owner, index } => {
-            let source = state.units[state.unit_index(source_id).ok_or("missing unit")?];
             if !copy_candidates(state, player, &source, owner).get(index).copied().is_some_and(can_copy) {
                 return Err("illegal copy");
             }
@@ -488,19 +495,15 @@ pub(crate) fn activate_ability<const TRACE: bool>(
             let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index, fee)
                 .ok_or("missing card")?;
             TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Activate);
-            let turn = state.turn;
-            state.identity_control.snail_used.retain(|&(_, t)| t == turn);
-            state.identity_control.snail_used.push((source_id, turn));
-            become_copy(state, source_id, card, player);
+            crate::abilities_layer::use_up(state, source.id, source.card);
+            become_copy(state, source.id, card, player);
         }
         Activation::DiscardForControl { unit_id, hand_idx } => {
-            let avatar = state.avatar_of(player).filter(|unit| unit.id == source_id).ok_or("missing avatar")?;
+            let avatar = state.avatar_of(player).filter(|unit| unit.id == source.id).ok_or("missing avatar")?;
             let target = state.units[state.unit_index(unit_id).ok_or("missing target")?];
-            if !control_target(state, avatar, &target) {
-                return Err("illegal control target");
-            }
+            let card = control_card(state, avatar, &target).ok_or("illegal control target")?;
             crate::catalog::minion_conditions::discard_hand_card(state, player, hand_idx).ok_or("missing card")?;
-            TraceHit::record::<TRACE>(trace, target.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
             crate::catalog::minion_conditions::set_unit_controller(state, unit_id, player);
         }
         _ => return Err("illegal ability"),

@@ -4,7 +4,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PullApartSource};
 use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Loc, Region, adjacent_area, bit, nearby_mask};
 use crate::stackvec::StackVec;
-use crate::sites::placement::{Anchor, Spot};
+use crate::sites::placement::Anchor;
 use crate::state::{GameState, PerUnit, Phase, PlayerId, Site, Unit};
 
 pub use crate::grid::CardinalDirection as RiftDirection;
@@ -98,54 +98,36 @@ pub(crate) fn legal_shifts(
         })
 }
 
-fn rift_quote(state: &GameState, avatar: &Unit) -> Option<(u16,i16)> {
-    let crate::generated_rule_permissions::RiftAction::SplitAndDamageNearRubble {earth, fire, mana, damage} = avatar.card.rift_action()?;
-    (state.phase == Phase::Main && !avatar.silenced && !avatar.is_disabled()
-        && state.available_mana(avatar.controller) >= mana
-        && state.thresholds_of(avatar.controller).meets(Thresholds {air:0,earth,fire,water:0}))
+fn rift_quote(state: &GameState, host: &Unit) -> Option<(u16,i16)> {
+    let crate::generated_rule_permissions::RiftAction::SplitAndDamageNearRubble {earth, fire, mana, damage} = host.card.rift_action()?;
+    (state.phase == Phase::Main && !host.silenced && !host.is_disabled()
+        && state.available_mana(host.controller) >= mana
+        && state.thresholds_of(host.controller).meets(Thresholds {air:0,earth,fire,water:0}))
         .then_some((mana,damage))
 }
 
-pub(crate) fn offer_activation(state: &GameState, avatar: &Unit, out: &mut Vec<Action>) {
-    if rift_quote(state, avatar).is_some() {
+pub(crate) fn offer_activation(state: &GameState, host: &Unit, out: &mut Vec<Action>) {
+    if rift_quote(state, host).is_some() {
         out.extend(legal_shifts(state, ALL_SQUARES_MASK, None).map(|(sq, direction)| {
             Action::PullApart { source: PullApartSource::Avatar, sq, direction }
         }));
     }
 }
 
-pub(crate) fn pull_apart<const TRACE: bool, R: ScriptRegistry>(
+pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    source: PullApartSource,
+    host: Unit,
     sq: u8,
     direction: RiftDirection,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    match source {
-        PullApartSource::Avatar =>
-            activate::<TRACE, R>(state, player, sq, direction, registry, trace),
-        PullApartSource::Site { hand_idx, copy_from } => crate::sites::play::play_avatar_site::<TRACE, R>(
-            state, player, hand_idx, Spot { sq, copy_from, direction: Some(direction) }, registry, trace,
-        ),
-    }
-}
-
-fn activate<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    sq: u8,
-    direction: RiftDirection,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
-    let avatar = *state.avatar_of(player).ok_or("no avatar")?;
-    let (mana,damage)=rift_quote(state,&avatar).ok_or("avatar cannot pull apart")?;
-    let shift = RiftShift::plan(state, sq, direction).ok_or("illegal avatar rift")?;
+    let player = host.controller;
+    let (mana, damage) = rift_quote(state, &host).ok_or("unit cannot pull apart")?;
+    let shift = RiftShift::plan(state, sq, direction).ok_or("illegal rift")?;
     state.record_mana_spent(player, mana);
     if TRACE {
-        trace.push(TraceHit { card: avatar.card, controller: player, hook_kind: HookKind::Activate });
+        trace.push(TraceHit { card: host.card, controller: player, hook_kind: HookKind::Activate });
     }
     shift.apply::<TRACE>(state, player, trace);
     crate::sites::play::create_rubble(state, player, sq);

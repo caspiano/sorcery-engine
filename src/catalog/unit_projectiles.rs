@@ -66,7 +66,7 @@ fn available(state: &GameState, unit: &Unit) -> Option<Aim> {
     }
     let ready = match plan.cost {
         AimCost::Tap => state.can_pay_tap_cost(unit),
-        AimCost::OncePerTurn => unit.turn_actions & Unit::AIMED == 0,
+        AimCost::OncePerTurn => !crate::abilities_layer::used_up(state, unit.id, unit.card),
         AimCost::OncePerGame => !state.minion_entry.spent_aims.contains(&unit.id),
     };
     ready.then_some(plan)
@@ -80,16 +80,19 @@ fn legal_direction(state: &GameState, unit: &Unit, effect: AimEffect, direction:
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if state.active_player != player || state.phase != Phase::Main {
+    for unit in &state.units {
+        offer_host(state, player, unit, out);
+    }
+}
+
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: &mut Vec<Action>) {
+    if state.active_player != player || state.phase != Phase::Main || unit.controller != player {
         return;
     }
-    for unit in state.units.iter().filter(|unit| unit.controller == player) {
-        let Some(plan) = available(state, unit) else { continue };
-        for direction in CardinalDirection::ALL {
-            if !legal_direction(state, unit, plan.effect, direction) {
-                continue;
-            }
-            out.push(Action::ActivateAbility { source_id: unit.id, ability: Activation::Aim(direction) });
+    let Some(plan) = available(state, unit) else { return };
+    for direction in CardinalDirection::ALL {
+        if legal_direction(state, unit, plan.effect, direction) {
+            out.push(Action::activate(unit.id, Activation::Aim(direction)));
         }
     }
 }
@@ -97,13 +100,11 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
 pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     direction: CardinalDirection,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let index = state.unit_index(source_id).ok_or("no unit")?;
-    let unit = state.units[index];
     if state.active_player != player || state.phase != Phase::Main || unit.controller != player {
         return Err("illegal ability");
     }
@@ -112,9 +113,9 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         return Err("volley has no targets");
     }
     match cost {
-        AimCost::Tap => state.units[index].tapped = true,
-        AimCost::OncePerTurn => state.units[index].turn_actions |= Unit::AIMED,
-        AimCost::OncePerGame => state.minion_entry.spent_aims.push(source_id),
+        AimCost::Tap => state.tap(unit.id),
+        AimCost::OncePerTurn => crate::abilities_layer::use_up(state, unit.id, unit.card),
+        AimCost::OncePerGame => state.minion_entry.spent_aims.push(unit.id),
     }
     if TRACE {
         trace.push(TraceHit { card: unit.card, controller: player, hook_kind: HookKind::Activate });
@@ -129,11 +130,11 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         AimEffect::LethalArea(grid) => {
             // The damage continuation owns settlement, including immediate completion.
             crate::catalog::area_effects::lethal_area::<TRACE, R>(
-                state, player, index, direction, grid, registry, trace,
+                state, player, unit, direction, grid, registry, trace,
             );
         }
         AimEffect::Volley(damage) => {
-            crate::catalog::minion_flights::start_volley::<TRACE, R>(state, player, index, direction, damage, registry, trace);
+            crate::catalog::minion_flights::start_volley::<TRACE, R>(state, player, unit, direction, damage, registry, trace);
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
     }

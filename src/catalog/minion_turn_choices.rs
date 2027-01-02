@@ -39,9 +39,6 @@ pub(crate) struct Effects {
     /// Regurgitators with a full belly and the eaten minion's power.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) bellies: Vec<(u16, i16)>,
-    /// Mover of Mountains occurrences that swapped sites this turn.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(super) movers_used: Vec<u16>,
 }
 
 impl Effects {
@@ -51,7 +48,6 @@ impl Effects {
         frozen: Vec::new(),
         locusts_copied: Vec::new(),
         bellies: Vec::new(),
-        movers_used: Vec::new(),
     };
 }
 
@@ -66,7 +62,6 @@ impl Effects {
             && self.entry.is_none()
             && self.frozen.is_empty()
             && self.locusts_copied.is_empty()
-            && self.movers_used.is_empty()
             && self.bellies.is_empty()
     }
 }
@@ -774,7 +769,7 @@ fn mover_swaps(state: &GameState, player: PlayerId, mover: &Unit) -> SmallVec<[(
         || mover.card.turn_choice_rule() != Some(TurnChoiceRule::SwapNearbyEmptySites)
         || mover.is_disabled()
         || mover.silenced
-        || state.minion_turn_choices.movers_used.contains(&mover.id)
+        || crate::abilities_layer::used_up(state, mover.id, mover.card)
     {
         return pairs;
     }
@@ -792,32 +787,29 @@ fn mover_swaps(state: &GameState, player: PlayerId, mover: &Unit) -> SmallVec<[(
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    for mover in state.units.iter().filter(|unit| {
-        unit.card.turn_choice_rule() == Some(TurnChoiceRule::SwapNearbyEmptySites)
-    }) {
-        for (a, b) in mover_swaps(state, player, mover) {
-            out.push(Action::ActivateAbility {
-                source_id: mover.id,
-                ability: Activation::SwapSites { first: a, second: b },
-            });
-        }
+    for mover in &state.units {
+        offer_host(state, player, mover, out);
+    }
+}
+
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, mover: &Unit, out: &mut Vec<Action>) {
+    for (first, second) in mover_swaps(state, player, mover) {
+        out.push(Action::activate(mover.id, Activation::SwapSites { first, second }));
     }
 }
 
 pub(crate) fn activate_ability<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    mover: Unit,
     a: u8,
     b: u8,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let index = state.unit_index(source_id).ok_or("missing unit")?;
-    let mover = state.units[index];
     if !mover_swaps(state, player, &mover).contains(&(a, b)) {
         return Err("illegal site swap");
     }
-    state.minion_turn_choices.movers_used.push(source_id);
+    crate::abilities_layer::use_up(state, mover.id, mover.card);
     TraceHit::record::<TRACE>(trace, mover.card, player, HookKind::Activate);
     let first = state.sites[usize::from(a)].expect("validated site");
     let second = state.sites[usize::from(b)].expect("validated site");

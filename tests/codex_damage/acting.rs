@@ -284,6 +284,20 @@ const ABILITIES: &[Row] = &[
         let me = avatar(s);
         deed(with(vivien, |a| matches!(a, Activation::PlayOrDrawSite)), &[vivien], &[me])
     }),
+    ("Vivien the Enchantress, as an Avatar of Water", |s| {
+        let me = be(s, "Avatar of Water");
+        land(s, "Pond", 0);
+        let vivien = minion(s, "Vivien the Enchantress", 0, 7);
+        deed(with(vivien, |a| matches!(a, Activation::FloodAndTeleport { .. })), &[vivien], &[me])
+    }),
+    ("Vivien the Enchantress, as a Lavamancer", |s| {
+        let me = be(s, "Lavamancer");
+        land(s, "Molten Maar", 3);
+        land(s, "Molten Maar", 4);
+        s.sites[9] = None;
+        let vivien = minion(s, "Vivien the Enchantress", 0, 7);
+        deed(with(vivien, |a| matches!(a, Activation::PullApart { .. })), &[vivien], &[me])
+    }),
     // The unit's own ability.
     ("Queen Guinevere", |s| {
         let queen = minion(s, "Queen Guinevere", 0, 7);
@@ -543,10 +557,12 @@ fn kind(ability: Activation) -> usize {
         Activation::BreakStealth => 34,
         Activation::Aim(_) => 35,
         Activation::ThrowArtifact { .. } => 36,
+        Activation::FloodAndTeleport { .. } => 37,
+        Activation::PullApart { .. } => 38,
     }
 }
 
-const KINDS: usize = 37;
+const KINDS: usize = 39;
 
 /// Whether the reply takes back an ability that isn't paid for yet.
 fn takes_back(reply: &Action) -> bool {

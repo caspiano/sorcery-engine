@@ -543,13 +543,12 @@ fn eye_groups(state: &GameState, source: &Unit, direction: CardinalDirection) ->
 pub(crate) fn start_volley<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    source: Unit,
     direction: CardinalDirection,
     damage: i16,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let source = state.units[slot];
     let groups = eye_groups(state, &source, direction);
     debug_assert!(!groups.is_empty(), "accepted volley must have targets");
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source.id), None);
@@ -877,10 +876,13 @@ fn visit_unit_abilities(state: &GameState, unit: &Unit, mut offer: impl FnMut(Ac
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if state.active_player != player || state.phase != Phase::Main {
-        return;
+    for unit in &state.units {
+        offer_host(state, player, unit, out);
     }
-    for unit in state.units.iter().filter(|unit| unit.controller == player) {
+}
+
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: &mut Vec<Action>) {
+    if state.active_player == player && state.phase == Phase::Main && unit.controller == player {
         visit_unit_abilities(state, unit, |ability| out.push(Action::activate(unit.id, ability)));
     }
 }
@@ -888,13 +890,12 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
 pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    source: Unit,
     ability: Activation,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let slot = state.unit_index(source_id).ok_or("missing unit")?;
-    let source = state.units[slot];
+    let slot = state.unit_index(source.id).ok_or("missing unit")?;
     let mut legal = false;
     if state.active_player == player && state.phase == Phase::Main && source.controller == player {
         visit_unit_abilities(state, &source, |candidate| legal |= candidate == ability);
@@ -903,7 +904,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         return Err("illegal ability");
     }
     TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Activate);
-    state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source_id), None);
+    state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source.id), None);
     if ability == Activation::BreakStealth {
         // Losing the Stealth mark is the cost, and the activation interacts with the realm.
         state.units[slot].interact();

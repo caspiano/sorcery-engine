@@ -133,7 +133,6 @@ pub fn create_game_in_format(
         realm_flooded_at: None,
         flood_choice: None,
         magellan_wrap: false,
-        persecutor_used: false,
         witch_curses: Default::default(),
         site_modifiers: Default::default(),
         minion_conditions: Default::default(),
@@ -158,7 +157,7 @@ pub fn create_game_in_format(
         area_effects: Default::default(),
         minion_flights: Default::default(),
         spell_sequences: Default::default(),
-        persecutor_brand: None,
+        persecutor_brands: Vec::new(),
         harbinger_squares: [0; 2],
         harbinger_used_turn: [None; 2],
         cemetery_copy_used_turn: [None; 2],
@@ -368,12 +367,6 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     if !state.prohibited_spells.is_empty()
         && offered_spell(state, player, action).is_some_and(|id| state.spell_prohibited(id)) {
         return Err(ActionError::RuleViolation("spell name prohibited"));
-    }
-    if let Some(result) = crate::abilities_layer::apply_borrowed::<TRACE, R>(state, player, action, registry, trace) {
-        if result.is_ok() {
-            finish_action::<TRACE, R>(state, registry, trace);
-        }
-        return result;
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
     crate::actions::acting::actors(state, player, action)
@@ -1097,8 +1090,13 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         }
     }
 
+    // Who uses the ability that this action names, with the text of the card that it's printed on.
+    let lender = crate::abilities_layer::lender(state, player, action, registry);
+    let host = |state: &GameState, id| crate::abilities_layer::host(state, id, lender).ok_or("missing unit");
+    let avatar = |state: &GameState| host(state, state.players[usize::from(player)].avatar_unit_id);
     if let Action::ActivateAbility { source_id, ability } = action
-        && crate::actions::registered::activate::<TRACE, R>(state, player, source_id, ability, registry, trace)?
+        && let Ok(unit) = host(state, source_id)
+        && crate::actions::registered::activate::<TRACE, R>(state, player, unit, ability, registry, trace)?
     {
         return Ok(());
     }
@@ -1109,26 +1107,31 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         }
         Action::DrawChoice { .. } => return Err(ActionError::InvalidPhase("already in main phase")),
         Action::AvatarDrawSite => {
-            let av_id = state.players[player as usize].avatar_unit_id;
-            let idx = state.unit_index(av_id).ok_or("no avatar")?;
-            if !site_play::can_draw_site(state, player, &state.units[idx]) {
+            let avatar = avatar(state)?;
+            if !site_play::can_draw_site(state, player, &avatar) {
                 return Err(ActionError::RuleViolation("avatar cannot use the standard site action"));
             }
-            let avatar = state.units[idx];
-            state.units[idx].tapped = true;
+            state.tap(avatar.id);
             site_play::druid_follow_up(state, &avatar, player);
             crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Atlas, 1, trace);
             site_play::finish_site_play::<TRACE, R>(state, registry, trace);
         }
         Action::PlayCollectionSite { card, sq } => {
-            site_play::play_collection_site::<TRACE, R>(state, player, card, sq, registry, trace)?;
+            site_play::play_collection_site::<TRACE, R>(state, avatar(state)?, card, sq, registry, trace)?;
         }
         Action::AvatarPlaySite { .. } | Action::PlaySiteCopy { .. } | Action::AvatarPlayAtlasSite { .. } => {
             let (hand_idx, spot) = crate::sites::placement::Spot::of(action).expect("a site play");
-            site_play::play_avatar_site::<TRACE, R>(state, player, hand_idx, spot, registry, trace)?;
+            site_play::play_site::<TRACE, R>(state, avatar(state)?, hand_idx, spot, registry, trace)?;
         }
-        Action::PullApart { source, sq, direction } => {
-            crate::catalog::rift::pull_apart::<TRACE, R>(state, player, source, sq, direction, registry, trace)?;
+        Action::PullApart { source: PullApartSource::Site { hand_idx, copy_from }, sq, direction } => {
+            let spot = crate::sites::placement::Spot { sq, copy_from, direction: Some(direction) };
+            site_play::play_site::<TRACE, R>(state, avatar(state)?, hand_idx, spot, registry, trace)?;
+        }
+        Action::PullApart { source: PullApartSource::Avatar, sq, direction } => {
+            crate::catalog::rift::activate::<TRACE, R>(state, avatar(state)?, sq, direction, registry, trace)?;
+        }
+        Action::ActivateAbility { source_id, ability: Activation::PullApart { sq, direction } } => {
+            crate::catalog::rift::activate::<TRACE, R>(state, host(state, source_id)?, sq, direction, registry, trace)?;
         }
         Action::ActivateSite { sq, target } => {
             crate::sites::activation::apply::<TRACE, R>(state, player, sq, target, registry, trace)?;
@@ -1196,17 +1199,22 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             )?;
         }
         Action::FloodAndTeleport { sq } => {
-            let avatar = *state.avatar_of(player).ok_or("no avatar")?;
-            crate::catalog::water_avatar::activate::<TRACE, R>(state, avatar, sq, true, registry, trace)?;
+            crate::catalog::water_avatar::activate::<TRACE, R>(state, avatar(state)?, sq, true, registry, trace)?;
+        }
+        Action::ActivateAbility { source_id, ability: Activation::FloodAndTeleport { sq } } => {
+            crate::catalog::water_avatar::activate::<TRACE, R>(state, host(state, source_id)?, sq, true, registry, trace)?;
         }
         Action::ActivateAbility { source_id, ability: Activation::RevealAtlas } => {
-            site_play::reveal_unplayable_top::<TRACE>(state, player, source_id, trace)?;
+            site_play::reveal_unplayable_top::<TRACE>(state, player, host(state, source_id)?, trace)?;
+        }
+        Action::ActivateAbility { source_id, ability: Activation::PlayOrDrawSite } => {
+            crate::catalog::genesis_zones::play_or_draw::<TRACE>(state, player, host(state, source_id)?, trace)?;
         }
         Action::ActivateAbility { source_id, ability: Activation::Push { pusher_id, direction } } => {
             crate::catalog::rolling_boulder::push::<TRACE, R>(state, player, source_id, pusher_id, direction, registry, trace)?;
         }
         Action::ActivateAbility { source_id, ability: Activation::ApplyPenalty { target_id, penalty } } => {
-            crate::catalog::witch::activate::<TRACE>(state, player, source_id, target_id, penalty, trace)?;
+            crate::catalog::witch::activate::<TRACE>(state, player, host(state, source_id)?, target_id, penalty, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::TransformFromHand { hand_idx } } => {
@@ -1245,19 +1253,26 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::SwapSites { first, second } } => {
-            crate::catalog::minion_turn_choices::activate_ability::<TRACE>(state, player, source_id, first, second, trace)?;
+            crate::catalog::minion_turn_choices::activate_ability::<TRACE>(state, player, host(state, source_id)?, first, second, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::DiscardAt { hand_idx, sq } } => {
             crate::catalog::site_triggers::activate_ability::<TRACE, R>(
-                state, player, source_id, hand_idx, sq, registry, trace,
+                state, player, host(state, source_id)?, hand_idx, sq, registry, trace,
             )?;
         }
         Action::ActivateAbility { source_id, ability: Activation::Aim(direction) } => {
-            crate::catalog::unit_projectiles::activate_ability::<TRACE, R>(state, player, source_id, direction, registry, trace)?;
+            crate::catalog::unit_projectiles::activate_ability::<TRACE, R>(state, player, host(state, source_id)?, direction, registry, trace)?;
         }
         Action::ActivateAbility { source_id, ability: ability @ (Activation::Search | Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. }) } => {
-            crate::catalog::genesis_zones::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
+            let unit = host(state, source_id)?;
+            if let Some(spot) = crate::sites::placement::Spot::of_activation(ability)
+                && !crate::catalog::genesis_zones::settles(&unit)
+            {
+                site_play::play_site::<TRACE, R>(state, unit, None, spot, registry, trace)?;
+                return Ok(());
+            }
+            crate::catalog::genesis_zones::activate_ability::<TRACE, R>(state, player, unit, ability, registry, trace)?;
             if crate::resolution::draw::pending(state).is_none() {
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
@@ -1270,11 +1285,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             source_id,
             ability: ability @ (Activation::BreakStealth | Activation::ThrowArtifact { .. }),
         } => {
-            crate::catalog::minion_flights::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
+            crate::catalog::minion_flights::activate_ability::<TRACE, R>(state, player, host(state, source_id)?, ability, registry, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::SummonCompanion } => {
-            crate::catalog::druid::activate::<TRACE, R>(state, player, source_id, registry, trace)?;
+            crate::catalog::druid::activate::<TRACE, R>(state, player, host(state, source_id)?, registry, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility {
@@ -1293,7 +1308,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             ability: ability @ (Activation::LaunchProjectile | Activation::SacrificeToSummon { from: SummonSource::Hand, .. }
                 | Activation::StealArtifact { .. } | Activation::ThrowUnit { .. } | Activation::PullUnit { .. }),
         } => {
-            crate::catalog::minion_drags::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
+            crate::catalog::minion_drags::activate_ability::<TRACE, R>(state, player, host(state, source_id)?, ability, registry, trace)?;
             if state.projectile.is_none() {
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
@@ -1302,7 +1317,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             source_id,
             ability: ability @ (Activation::CopyDeadMinion { .. } | Activation::DiscardForControl { .. }),
         } => {
-            crate::catalog::identity_control::activate_ability::<TRACE>(state, player, source_id, ability, trace)?;
+            crate::catalog::identity_control::activate_ability::<TRACE>(state, player, host(state, source_id)?, ability, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility {
@@ -1310,7 +1325,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             ability: ability @ (Activation::BorrowSetAside | Activation::BanishForAbilities { .. }
                 | Activation::DigestSite | Activation::StartFight),
         } => {
-            crate::catalog::borrowed_abilities::activate_ability::<TRACE>(state, player, source_id, ability, trace)?;
+            crate::catalog::borrowed_abilities::activate_ability::<TRACE>(state, player, host(state, source_id)?, ability, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility {
@@ -1324,8 +1339,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 crate::ecs::animation::activate(state, player, action)?;
                 if TRACE { trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Activate }); }
                 check_state_based_with::<TRACE, R>(state, registry, trace);
-            } else if let Some(ui) = state.unit_index(source_id).filter(|_| !animated_activation(state, source_id)) {
-                let u = state.units[ui];
+            } else if let Some(u) = host(state, source_id).ok().filter(|_| !animated_activation(state, source_id)) {
                 if u.controller != player || u.is_disabled() || u.silenced {
                     return Err(ActionError::RuleViolation("unit cannot activate"));
                 }
@@ -1338,14 +1352,14 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     target_unit,
                     target_sq,
                 };
-                if crate::catalog::water_avatar::is_water_avatar(&u) {
+                if crate::catalog::water_avatar::can_flood(&u) {
                     if ability_idx != 0 || target_unit.is_some() {
                         return Err(ActionError::RuleViolation("illegal flood ability"));
                     }
                     let sq = target_sq.ok_or("choose a site to flood")?;
                     crate::catalog::water_avatar::activate::<TRACE, R>(state, u, sq, false, registry, trace)?;
                     return Ok(());
-                } else if u.is_avatar && let Some(AvatarActivation::StepTowardClosestEvil { .. }) = u.card.avatar_activation() {
+                } else if let Some(AvatarActivation::StepTowardClosestEvil { .. }) = u.card.avatar_activation() {
                     let mut valid = false;
                     if ability_idx == 0 {
                         crate::actions::persecutor_choices(state, &u, |sq, unit| {
@@ -1355,18 +1369,18 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     if !valid {
                         return Err(ActionError::RuleViolation("illegal Persecutor ability"));
                     }
-                    state.persecutor_used = true;
+                    crate::abilities_layer::use_up(state, u.id, u.card);
                     if let Some(sq) = target_sq {
                         let path = MovePath::from_steps(&[Loc { sq, region: u.region }]).expect("validated step");
                         walk::<TRACE, R>(state, u.id, path, registry, trace);
                     } else {
-                        state.persecutor_brand = target_unit;
+                        state.persecutor_brands.extend(target_unit);
                     }
                     if TRACE {
                         trace.push(TraceHit { card: u.card, controller: player, hook_kind: HookKind::Activate });
                     }
                 } else if matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::TapNextFreeCastHere{..})) {
-                    crate::casting::destination_grant::activate_caelestis(state, ui, ability_idx, target_sq, target_unit)?;
+                    crate::casting::destination_grant::activate_caelestis(state, &u, ability_idx, target_sq, target_unit)?;
                     if TRACE {
                         trace.push(TraceHit { card: u.card, controller: player, hook_kind: HookKind::Activate });
                     }
@@ -1492,7 +1506,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             crate::combat::projectile::shoot_ranged::<TRACE, R>(state, player, unit_id, direction, registry, trace)?;
         }
         Action::SummonEvil { source_id, hand_idx, dest } => {
-            crate::catalog::mephistopheles::summon::<TRACE, R>(state, player, source_id, hand_idx, dest, registry, trace)?;
+            crate::catalog::mephistopheles::summon::<TRACE, R>(state, player, host(state, source_id)?, hand_idx, dest, registry, trace)?;
         }
         Action::TransformSite { sq } => {
             let card = crate::ecs::identity::transform_site(state, player, sq)?;
@@ -1501,7 +1515,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             }
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
-        Action::CopyFromCemetery { source_id } => crate::catalog::archimago::start(state, player, source_id)?,
+        Action::CopyFromCemetery { source_id } => crate::catalog::archimago::start(state, player, host(state, source_id)?)?,
         Action::CastBuriedMagic { .. } | Action::DeclineBuriedMagic => unreachable!("handled cemetery choice"),
         Action::ChooseCemeteryCard { .. } | Action::CastCopiedMagic { .. } => unreachable!("handled cemetery and copy replies"),
         Action::EndTurn => crate::turn::end::start::<TRACE, R>(state, registry, trace),
@@ -1554,8 +1568,6 @@ pub(crate) fn advance_turn<const TRACE: bool, R: ScriptRegistry>(
 /// The turn is over, and the next one is about to begin.
 pub(crate) fn pass_turn(state: &mut GameState) {
     state.forget_turn();
-    state.persecutor_used = false;
-    state.persecutor_brand = None;
     state.active_player = 1 - state.active_player;
     while state.skipped_turns[state.active_player as usize] > 0 {
         state.skipped_turns[state.active_player as usize] -= 1;

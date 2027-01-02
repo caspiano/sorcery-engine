@@ -481,6 +481,10 @@ pub enum Activation {
     PlayAtlasInRift { sq: u8, direction: CardinalDirection, copy_from: Option<u8> },
     /// Reveal the unplayable atlas top and leave it in place.
     RevealAtlas,
+    /// A minion has the Avatar's `FloodAndTeleport`.
+    FloodAndTeleport { sq: u8 },
+    /// A minion has the Avatar's `PullApart`.
+    PullApart { sq: u8, direction: CardinalDirection },
     /// An artifact supplies the movement rule. A unit pays the tap cost.
     Push { pusher_id: u16, direction: CardinalDirection },
     /// The source supplies the magnitude and duration.

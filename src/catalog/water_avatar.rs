@@ -15,23 +15,16 @@ pub(crate) struct WaterFloodRule {
     pub(crate) tap_non_submerged: bool,
 }
 
-fn flood_rule(unit: &Unit) -> Option<WaterFloodRule> {
-    unit.is_avatar.then(|| unit.card.water_flood_rule()).flatten()
+pub(crate) fn can_flood(unit: &Unit) -> bool {
+    unit.card.water_flood_rule().is_some()
 }
 
-pub(crate) fn is_water_avatar(unit: &Unit) -> bool {
-    flood_rule(unit).is_some()
-}
-
-fn target_sites(state: &GameState, avatar: &Unit) -> u32 {
-    let Some(rule) = flood_rule(avatar) else {
+/// "Your body of water" is the one that your Avatar occupies (FAQ), whichever unit has the ability.
+fn target_sites(state: &GameState, host: &Unit, rule: WaterFloodRule) -> u32 {
+    let Some(avatar) = state.avatar_of(host.controller).filter(|avatar| avatar.region == Region::Surface) else {
         return 0;
     };
-    if avatar.tapped
-        || avatar.silenced
-        || avatar.is_disabled()
-        || avatar.region != Region::Surface
-    {
+    if host.silenced || !state.can_pay_tap_cost(host) {
         return 0;
     }
     let terrain = state.terrain_masks();
@@ -40,16 +33,16 @@ fn target_sites(state: &GameState, avatar: &Unit) -> u32 {
         & (terrain.land | terrain.water)
 }
 
-pub(crate) fn offer(state: &GameState, avatar: &Unit, out: &mut Vec<Action>) {
-    let Some(rule) = flood_rule(avatar) else {
+pub(crate) fn offer(state: &GameState, host: &Unit, out: &mut Vec<Action>) {
+    let Some(rule) = host.card.water_flood_rule() else {
         return;
     };
-    let mut squares = target_sites(state, avatar);
+    let mut squares = target_sites(state, host, rule);
     while squares != 0 {
         let sq = squares.trailing_zeros() as u8;
         squares &= squares - 1;
         out.push(Action::ActivateAbility {
-            source_id: avatar.id,
+            source_id: host.id,
             ability: Activation::Printed { slot: 0, target_sq: Some(sq), target_unit: None },
         });
         if rule.teleport {
@@ -60,28 +53,28 @@ pub(crate) fn offer(state: &GameState, avatar: &Unit, out: &mut Vec<Action>) {
 
 pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    avatar: Unit,
+    host: Unit,
     sq: u8,
     teleport: bool,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let Some(rule) = flood_rule(&avatar) else {
+    let Some(rule) = host.card.water_flood_rule() else {
         return Err("illegal flood ability");
     };
     if (teleport && !rule.teleport)
         || sq as usize >= state.sites.len()
-        || target_sites(state, &avatar) & bit(sq) == 0
+        || target_sites(state, &host, rule) & bit(sq) == 0
     {
         return Err("illegal flood ability");
     }
 
-    let player = avatar.controller;
-    let source = state.avatar_of_mut(player).expect("validated avatar");
-    source.tapped = true;
+    let player = host.controller;
+    let avatar = *state.avatar_of(player).expect("validated avatar");
+    state.tap(host.id);
     if TRACE {
         trace.push(TraceHit {
-            card: avatar.card,
+            card: host.card,
             controller: player,
             hook_kind: HookKind::Activate,
         });

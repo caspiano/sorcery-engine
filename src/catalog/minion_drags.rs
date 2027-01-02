@@ -64,9 +64,6 @@ pub(crate) struct Effects {
     /// Sir Agravaine strikes owed once the attack that triggered them ends: (knight, enemy).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     strikes: Vec<(u16, u16)>,
-    /// Siege Giants that already threw this turn: (giant, turn).
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(super) throws: Vec<(u16, u16)>,
     /// Monastery Gargoyles currently in their Monument form.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) monuments: Vec<u16>,
@@ -87,7 +84,6 @@ impl Effects {
         horror: Vec::new(),
         lingering: Vec::new(),
         strikes: Vec::new(),
-        throws: Vec::new(),
         monuments: Vec::new(),
     };
 }
@@ -135,7 +131,7 @@ impl Effects {
             && self.zombies.is_empty() && self.returned.is_empty()
             && self.draws.is_empty() && self.quests.is_empty()
             && self.deployment.is_none() && self.horror.is_empty() && self.lingering.is_empty()
-            && self.strikes.is_empty() && self.throws.is_empty() && self.monuments.is_empty()
+            && self.strikes.is_empty() && self.monuments.is_empty()
     }
 }
 
@@ -1138,7 +1134,7 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
         return;
     }
     for unit in &state.units {
-        visit_unit_abilities(state, player, unit, |ability| out.push(Action::activate(unit.id, ability)));
+        offer_host(state, player, unit, out);
     }
     for hand_idx in 0..state.players[usize::from(player)].hand.len() {
         let Some(card) = summon_card(state, player, hand_idx) else { continue };
@@ -1150,10 +1146,16 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
     }
 }
 
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: &mut Vec<Action>) {
+    if state.active_player == player && state.phase == Phase::Main {
+        visit_unit_abilities(state, player, unit, |ability| out.push(Action::activate(unit.id, ability)));
+    }
+}
+
 pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     ability: Activation,
     registry: &R,
     trace: &mut Vec<TraceHit>,
@@ -1161,8 +1163,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     if state.active_player != player || state.phase != Phase::Main {
         return Err("not your main phase");
     }
-    let index = state.unit_index(source_id).ok_or("no unit")?;
-    let unit = state.units[index];
+    let source_id = unit.id;
     let legal = if let Activation::SacrificeToSummon { from: SummonSource::Hand, index: hand_idx } = ability {
         summon_card(state, player, hand_idx).is_some_and(|card| can_sacrifice(state, player, &unit, card))
     } else {
@@ -1177,7 +1178,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     match ability {
         Activation::LaunchProjectile => {
             let drag = drag_ability(&unit).ok_or("no drag ability")?;
-            state.units[index].tapped = true;
+            state.tap(source_id);
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             crate::combat::projectile::start_drag_shot(state, EffectCtx::from_unit(&unit), None, drag);
             crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
@@ -1192,7 +1193,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         }
         Activation::StealArtifact { artifact_id: artifact } => {
             // Tapping does not break Stealth: the theft is not an interaction.
-            state.units[index].tapped = true;
+            state.tap(source_id);
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let slot = state.artifacts.iter().position(|a| a.id == artifact).ok_or("no artifact")?;
             let carrier = state.artifacts[slot].carried_by.and_then(|id| state.unit_index(id)).ok_or("not carried")?;
@@ -1209,13 +1210,11 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         Activation::ThrowUnit { unit_id: ally, sq } => {
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let region = state.unit_index(ally).map(|slot| state.units[slot].region).ok_or("no ally")?;
-            let turn = state.turn;
-            state.minion_drags.throws.retain(|&(_, when)| when == turn);
-            state.minion_drags.throws.push((source_id, turn));
+            crate::abilities_layer::use_up(state, source_id, unit.card);
             crate::catalog::cage::land::<TRACE, R>(state, ally, Loc { sq, region }, None, registry, trace);
         }
         Activation::PullUnit { unit_id: victim } => {
-            state.units[index].tapped = true;
+            state.tap(source_id);
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let slot = state.unit_index(victim).ok_or("no minion")?;
             if state.units[slot].controller != player && consume_ward(&mut state.units[slot]) {
@@ -1883,12 +1882,13 @@ fn visit_throws(state: &GameState, player: PlayerId, giant: &Unit, mut offer: im
     if giant.silenced
         || giant.is_disabled()
         || !giant.is_alive()
-        || state.minion_drags.throws.contains(&(giant.id, state.turn))
+        || crate::abilities_layer::used_up(state, giant.id, giant.card)
     {
         return;
     }
     let terrain = state.terrain_masks();
-    let power = state.unit_power(giant);
+    // Its own power counts, whichever card the ability comes from.
+    let Some(power) = state.live_unit(giant.id).map(|unit| state.unit_power(&unit)) else { return };
     let near = nearby_mask(giant.sq, terrain.wrap);
     for ally in &state.units {
         if ally.id == giant.id

@@ -365,7 +365,7 @@ impl UnitAbility {
         mut add: impl FnMut(Activation),
     ) {
         if unit.is_disabled() || unit.silenced
-            || (self.once_per_turn() && unit.turn_actions & Unit::ACTIVATED != 0)
+            || (self.once_per_turn() && crate::abilities_layer::used_up(state, unit.id, unit.card))
         {
             return;
         }

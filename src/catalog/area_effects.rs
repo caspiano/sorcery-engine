@@ -451,18 +451,16 @@ pub(crate) fn hellstar_start<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn lethal_area<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    index: usize,
+    source: Unit,
     facing: CardinalDirection,
     grid: Grid,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let source = state.units[index];
-    let source_id = source.id;
-    state.kill_credit.record(Cause::Ability, Some(source_id), None);
+    state.kill_credit.record(Cause::Ability, Some(source.id), None);
     let ctx = EffectCtx {
         source_card: source.card,
-        source_unit: Some(source_id),
+        source_unit: Some(source.id),
         controller: player,
         sq: source.sq,
         region: source.region,

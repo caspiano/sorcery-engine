@@ -712,6 +712,8 @@ fn policy_for_seat(
                 | Activation::Printed { .. }
                 | Activation::Search
                 | Activation::PlayOrDrawSite
+                | Activation::FloodAndTeleport { .. }
+                | Activation::PullApart { .. }
                 | Activation::Push { .. }
                 | Activation::ApplyPenalty { .. }
                 | Activation::FreeCaptive { .. }

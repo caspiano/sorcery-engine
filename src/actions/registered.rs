@@ -25,15 +25,11 @@ pub(crate) fn registration(
 pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     input: Activation,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<bool, &'static str> {
-    let Some(index) = state.unit_index(source_id) else {
-        return Ok(false);
-    };
-    let unit = state.units[index];
     let (slot, target_sq, target_unit) = match input {
         Activation::Printed {
             slot,
@@ -42,13 +38,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
         } => (slot, target_sq, target_unit),
         _ => (0, None, None),
     };
-    let registered = |host: Unit| registration(state, &host, input, registry).map(|ability| (host, ability));
-    let Some((unit, ability)) = registered(unit).or_else(|| {
-        crate::abilities_layer::may_borrow(state, &unit).then(|| {
-            crate::abilities_layer::granted(state, &unit).into_iter()
-                .find_map(|card| registered(crate::abilities_layer::borrowed_host(&unit, card)))
-        }).flatten()
-    }) else {
+    let Some(ability) = registration(state, &unit, input, registry) else {
         if matches!(input, Activation::Printed { .. }) && registry.unit_ability(unit.card, slot).is_some() {
             return Err("illegal ability choice");
         }
@@ -59,7 +49,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     }
     let ctx = EffectCtx {
         source_card: unit.card,
-        source_unit: Some(source_id),
+        source_unit: Some(unit.id),
         controller: player,
         sq: unit.sq,
         region: unit.region,
@@ -67,7 +57,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
         target_unit,
     };
     if ability.once_per_turn() {
-        state.units[index].turn_actions |= Unit::ACTIVATED;
+        crate::abilities_layer::use_up(state, unit.id, unit.card);
     }
     use crate::hooks::minions::activated::UnitActivated;
     if let UnitAbility::Catalog(CatalogAbility(CatalogActivation::Explicit(rule))) = ability
@@ -75,6 +65,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
             UnitActivated::BreakStealthDestroyNearby { .. }
             | UnitActivated::BreakStealthDisableNearby { .. })
     {
+        let index = state.unit_index(unit.id).ok_or("missing unit")?;
         state.units[index].interact();
     }
     if TRACE {
@@ -87,7 +78,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     if let Some(AvatarActivation::TapDraw { spells }) = unit.card.avatar_activation()
         && matches!(input, Activation::Printed { slot: 0, .. })
     {
-        state.units[index].tapped = true;
+        state.tap(unit.id);
         crate::resolution::draw::cards::<TRACE>(
             state,
             player,

@@ -759,12 +759,8 @@ impl Unit {
     pub(crate) const PICKED_UP: u8 = 1;
     pub(crate) const DROPPED: u8 = 2;
     pub(crate) const INTERACTED: u8 = 4;
-    pub(crate) const ACTIVATED: u8 = 8;
     pub(crate) const ATTACKED: u8 = 16;
     pub(crate) const FOUGHT: u8 = 32;
-    /// A directional action has its own budget when a unit gains another ability.
-    pub(crate) const AIMED: u8 = 64;
-    pub(crate) const DISCARD_BLAST: u8 = 128;
 
     /// A special ability or cast spends the interaction now, but loses the
     /// existing Stealth mark only when the Storyline empties (Codex, Stealth).
@@ -1548,7 +1544,6 @@ pub struct GameState {
     pub(crate) realm_flooded_at: Option<u32>,
     pub(crate) flood_choice: Option<crate::sites::flood::FloodChoice>,
     pub magellan_wrap: bool,
-    pub persecutor_used: bool,
     pub(crate) witch_curses: Cold<crate::catalog::witch::Curses>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Cold::is_empty"))]
     pub(crate) site_modifiers: Cold<crate::catalog::site_modifiers::SiteModifiers>,
@@ -1596,7 +1591,8 @@ pub struct GameState {
     pub(crate) special_actions: Cold<crate::catalog::special_actions::SpecialActions>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Cold::is_empty"))]
     pub(crate) cast_costs: Cold<crate::casting::costs::CastCosts>,
-    pub persecutor_brand: Option<u16>,
+    /// The enemies that the active player's cards treat as Evil this turn.
+    pub persecutor_brands: Vec<u16>,
     pub harbinger_squares: [u32; 2],
     pub(crate) harbinger_used_turn: [Option<u16>; 2],
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "empty_turns"))]
@@ -1741,7 +1737,6 @@ impl Clone for GameState {
             realm_flooded_at: self.realm_flooded_at,
             flood_choice: self.flood_choice.clone(),
             magellan_wrap: self.magellan_wrap,
-            persecutor_used: self.persecutor_used,
             witch_curses: self.witch_curses.clone(),
             site_modifiers: self.site_modifiers.clone(),
             minion_conditions: self.minion_conditions.clone(),
@@ -1766,7 +1761,7 @@ impl Clone for GameState {
             spell_sequences: self.spell_sequences.clone(),
             special_actions: self.special_actions.clone(),
             cast_costs: self.cast_costs.clone(),
-            persecutor_brand: self.persecutor_brand,
+            persecutor_brands: self.persecutor_brands.clone(),
             harbinger_squares: self.harbinger_squares,
             harbinger_used_turn: self.harbinger_used_turn,
             cemetery_copy_used_turn: self.cemetery_copy_used_turn,
@@ -1877,7 +1872,6 @@ impl Clone for GameState {
         self.realm_flooded_at = source.realm_flooded_at;
         self.flood_choice.clone_from(&source.flood_choice);
         self.magellan_wrap = source.magellan_wrap;
-        self.persecutor_used = source.persecutor_used;
         #[cfg(feature = "copy-profile")]
         let catalog_start = std::time::Instant::now();
         self.witch_curses.clone_from(&source.witch_curses);
@@ -1910,7 +1904,7 @@ impl Clone for GameState {
         self.cast_costs.clone_from(&source.cast_costs);
         #[cfg(feature = "copy-profile")]
         let copy_usage = std::time::Instant::now();
-        self.persecutor_brand = source.persecutor_brand;
+        self.persecutor_brands.clone_from(&source.persecutor_brands);
         self.harbinger_squares = source.harbinger_squares;
         self.harbinger_used_turn = source.harbinger_used_turn;
         self.cemetery_copy_used_turn.clone_from(&source.cemetery_copy_used_turn);
@@ -2131,7 +2125,7 @@ impl GameState {
 
     pub fn treats_as_evil(&self, unit: &Unit, player: PlayerId) -> bool {
         self.intrinsically_evil(unit)
-            || (self.active_player == player && self.persecutor_brand == Some(unit.id)
+            || (self.active_player == player && self.persecutor_brands.contains(&unit.id)
                 && !self.saint_redeems_minions())
     }
 
@@ -2653,6 +2647,13 @@ impl GameState {
             && (unit.is_avatar
                 || unit.entered_turn != self.turn
                 || self.unit_keywords(unit).has(Keywords::CHARGE))
+    }
+
+    /// Tap a unit to pay for its ability.
+    pub(crate) fn tap(&mut self, id: u16) {
+        if let Some(index) = self.unit_index(id) {
+            self.units[index].tapped = true;
+        }
     }
 
     /// Another minion's "can't untap" wins over anything that would untap this one.

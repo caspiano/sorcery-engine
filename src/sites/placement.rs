@@ -6,7 +6,7 @@ use crate::cards::{CardId, CardType, Rarity};
 use crate::catalog::rift::{RiftDirection, RiftShift, legal_shifts};
 use crate::ecs::geometry::squares;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, PullApartSource};
+use crate::engine::{Action, Activation, PullApartSource};
 use crate::generated_rule_permissions::{SitePlacement, SiteStack};
 use crate::grid::{ALL_SQUARES_MASK, GRID_H, GRID_W, NUM_SQUARES, Region, adjacent_area, bit, nearby_mask, sq_of};
 use crate::sites::play::{
@@ -122,9 +122,9 @@ impl SitePlay {
         Self { open, ..Self::nowhere(player) }.outside_salt(state)
     }
 
-    /// The Avatar's own ability.
+    /// An Avatar's ability, used by the Avatar or by another unit that has it.
     pub(crate) fn of_avatar(state: &GameState, player: PlayerId, avatar: &Unit, from_atlas: bool) -> Self {
-        if avatar.tapped || avatar.is_disabled() || avatar.silenced {
+        if avatar.silenced || !state.can_pay_tap_cost(avatar) {
             return Self::nowhere(player);
         }
         if !from_atlas {
@@ -251,6 +251,23 @@ impl Spot {
             (None, Some(source_sq), _) => Action::PlaySiteCopy { hand_idx, sq, source_sq },
             (None, None, Some(hand_idx)) => Action::AvatarPlaySite { hand_idx, sq },
             (None, None, None) => Action::AvatarPlayAtlasSite { sq },
+        }
+    }
+
+    /// The ability of a unit that plays the topmost site of the atlas here.
+    pub(crate) fn activation(self) -> Activation {
+        let Self { sq, copy_from, direction } = self;
+        match direction {
+            Some(direction) => Activation::PlayAtlasInRift { sq, direction, copy_from },
+            None => Activation::PlayAtlas { sq, copy_from },
+        }
+    }
+
+    pub(crate) fn of_activation(ability: Activation) -> Option<Self> {
+        match ability {
+            Activation::PlayAtlas { sq, copy_from } => Some(Self { sq, copy_from, direction: None }),
+            Activation::PlayAtlasInRift { sq, direction, copy_from } => Some(Self { sq, copy_from, direction: Some(direction) }),
+            _ => None,
         }
     }
 

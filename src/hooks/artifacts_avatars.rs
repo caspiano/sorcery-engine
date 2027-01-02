@@ -12,12 +12,14 @@ fn avatar_of_air_choices(
     unit: &Unit,
     add: &mut dyn FnMut(Option<u8>, Option<u16>),
 ) {
-    if unit.is_disabled() || unit.region != Region::Surface || !state.site_has_air(unit.sq) {
+    // "If you occupy an Air site": the player's Avatar does, whichever unit has the ability.
+    let Some(avatar) = state.avatar_of(unit.controller) else { return };
+    if unit.is_disabled() || avatar.region != Region::Surface || !state.site_has_air(avatar.sq) {
         return;
     }
     let wrap = state.edges_connected();
     let Some(AvatarAction::FlyFromAirSite{diagonal,..})=unit.card.avatar_action() else{return};
-    let mut dests = (if diagonal {nearby_mask(unit.sq, wrap)}else{crate::grid::adjacent_mask(unit.sq,wrap)}) & !bit(unit.sq);
+    let mut dests = (if diagonal {nearby_mask(avatar.sq, wrap)}else{crate::grid::adjacent_mask(avatar.sq,wrap)}) & !bit(avatar.sq);
     let mut valid_dests = 0u32;
     while dests != 0 {
         let sq = dests.trailing_zeros() as u8;
@@ -30,7 +32,7 @@ fn avatar_of_air_choices(
         return;
     }
     for target in &state.units {
-        if crate::ecs::geometry::occupies(state, target, Loc { sq: unit.sq, region: Region::Surface }) {
+        if crate::ecs::geometry::occupies(state, target, Loc { sq: avatar.sq, region: Region::Surface }) {
             let mut d = valid_dests;
             while d != 0 {
                 let sq = d.trailing_zeros() as u8;

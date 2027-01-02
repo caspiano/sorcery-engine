@@ -139,7 +139,7 @@ pub(crate) enum SitePrompt {
     /// The controller chooses among equally short routes to each of their Sanctuaries.
     Flee { player: PlayerId, source_card: CardId, dest: Loc },
     /// Pathfinder's controller chooses among equally short routes to the site he played.
-    WalkToSite { player: PlayerId, source_card: CardId, dest: Loc },
+    WalkToSite { player: PlayerId, unit: u16, source_card: CardId, dest: Loc },
     /// Troll Bridge: opponent chooses to discard a card or be struck by the originating site.
     TrollBridge {
         chooser: PlayerId,
@@ -394,8 +394,7 @@ impl AccessPayload for SitePrompt {
                     offer(Action::MoveByPath { unit_id, path, attack: None });
                 }
             }
-            Self::WalkToSite { dest, .. } => {
-                let unit_id = state.players[usize::from(player)].avatar_unit_id;
+            Self::WalkToSite { unit: unit_id, dest, .. } => {
                 for path in crate::movement::forced::own_shortest_routes(state, unit_id, dest, |_| true) {
                     offer(Action::MoveByPath { unit_id, path, attack: None });
                 }
@@ -775,7 +774,7 @@ fn discard_blast(
     if state.active_player != player || unit.controller != player {
         return Err("not discard blast controller's turn");
     }
-    if unit.turn_actions & Unit::DISCARD_BLAST != 0 {
+    if crate::abilities_layer::used_up(state, unit.id, unit.card) {
         return Err("discard blast already used this turn");
     }
     if unit.is_disabled() || unit.silenced || unit.region == Region::Void {
@@ -874,15 +873,13 @@ pub(crate) fn visit_site_targets(
 pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    source: Unit,
     hand_idx: usize,
     sq: u8,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let idx = state.unit_index(source_id).ok_or("discard ability unavailable")?;
-    let source = &state.units[idx];
-    let (targets, damage) = discard_blast(state, player, source)?;
+    let (targets, damage) = discard_blast(state, player, &source)?;
     if usize::from(sq) >= NUM_SQUARES || targets & bit(sq) == 0 {
         return Err("invalid discard blast target");
     }
@@ -894,14 +891,14 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         .ok_or("missing fire card to discard")?;
     let ctx = EffectCtx {
         source_card: source.card,
-        source_unit: Some(source_id),
+        source_unit: Some(source.id),
         controller: player,
         sq: source.sq,
         region: source.region,
         target_unit: None,
         target_sq: Some(sq),
     };
-    state.units[idx].turn_actions |= Unit::DISCARD_BLAST;
+    crate::abilities_layer::use_up(state, source.id, source.card);
     state.players[usize::from(player)].remove_hand_card(hand_idx);
     state.put_in_cemetery(player, card);
     if TRACE {
@@ -1088,8 +1085,8 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         (SitePrompt::Flee { player, dest, .. }, Action::MoveByPath { path, .. }) => {
             flee::<TRACE, R>(state, player, dest, path, registry, trace);
         }
-        (SitePrompt::WalkToSite { player, dest, .. }, Action::MoveByPath { path, .. }) => {
-            walk_avatar::<TRACE, R>(state, player, dest, path, Tail::None, registry, trace);
+        (SitePrompt::WalkToSite { player, unit, dest, .. }, Action::MoveByPath { path, .. }) => {
+            walk_there::<TRACE, R>(state, player, unit, dest, path, Tail::None, registry, trace);
         }
         (SitePrompt::BanishDeadMinion { owner, .. }, Action::ChooseCemeteryCard { card: Some(payment) }) => {
             crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index, Fee::PAID);
@@ -1876,31 +1873,30 @@ fn flee<const TRACE: bool, R: ScriptRegistry>(
         std::mem::swap(&mut dest, &mut waiting.2);
     }
     let id = state.players[usize::from(player)].avatar_unit_id;
-    walk_avatar::<TRACE, R>(state, player, dest, path, Tail::WardOnArrival { id }, registry, trace);
+    let avatar = state.players[usize::from(player)].avatar_unit_id;
+    walk_there::<TRACE, R>(state, player, avatar, dest, path, Tail::WardOnArrival { id }, registry, trace);
 }
 
-fn walk_avatar<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, dest: Loc, path: crate::movement::MovePath, tail: Tail,
+fn walk_there<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, id: u16, dest: Loc, path: crate::movement::MovePath, tail: Tail,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    let id = state.players[usize::from(player)].avatar_unit_id;
     let leg = Leg { id, dest, path: Some(path), own_step: true };
     ForcedMovement::new(player, [leg], tail).run::<TRACE, R>(state, registry, trace);
 }
 
-/// Pathfinder FAQ and Codex, Moving to a Specific Location. The Avatar walks a shortest route to the site that it
+/// Pathfinder FAQ and Codex, Moving to a Specific Location. The unit walks a shortest route to the site that it
 /// played, or stays where it is when there is none.
 pub(crate) fn walk_to_site<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, source_card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
+    state: &mut GameState, unit: Unit, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    let dest = Loc { sq, region: Region::Surface };
-    let avatar = state.players[usize::from(player)].avatar_unit_id;
-    let routes = crate::movement::forced::own_shortest_routes(state, avatar, dest, |_| true);
+    let (player, dest) = (unit.controller, Loc { sq, region: Region::Surface });
+    let routes = crate::movement::forced::own_shortest_routes(state, unit.id, dest, |_| true);
     match routes.as_slice() {
         [] => {}
         &[path] if path.is_empty() => {}
-        &[path] => walk_avatar::<TRACE, R>(state, player, dest, path, Tail::None, registry, trace),
-        _ => open_prompt(state, SitePrompt::WalkToSite { player, source_card, dest }),
+        &[path] => walk_there::<TRACE, R>(state, player, unit.id, dest, path, Tail::None, registry, trace),
+        _ => open_prompt(state, SitePrompt::WalkToSite { player, unit: unit.id, source_card: unit.card, dest }),
     }
 }
 

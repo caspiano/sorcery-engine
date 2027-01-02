@@ -16,7 +16,7 @@ use crate::storyline::Waiting;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum SiteFollowUp {
-    Pathfinder { avatar: u16, sq: u8 },
+    Pathfinder { unit: u16, sq: u8 },
     Geomancer { avatar: u16, sq: u8, earth:u8 },
     Druid { avatar: u16, player: PlayerId, at: Loc, token:CardId },
     ChooseRubble { avatar: u16 },
@@ -314,9 +314,9 @@ pub(crate) fn offer_collection_sites(state: &GameState, player: PlayerId, out: &
 }
 
 pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
+    state: &mut GameState, avatar: Unit, card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let avatar = *state.avatar_of(player).ok_or("no avatar")?;
+    let player = avatar.controller;
     if !state.players[player as usize].collection.contains(&card) {
         return Err("site absent from collection");
     }
@@ -325,8 +325,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     {
         return Err("illegal collection site play");
     }
-    let unit = state.avatar_of_mut(player).expect("validated avatar");
-    unit.tapped = true;
+    state.tap(avatar.id);
     if let Some(earth) = rubble_after_earth(state, &avatar) {
         state.finish_later(Waiting::Site(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth }));
     }
@@ -417,22 +416,22 @@ pub(crate) fn mirror_copy(mirror: CardId, player: PlayerId, sq: u8, source: Site
     }
 }
 
-/// The Avatar's own ability plays a site, from this hand slot or from the top of the atlas.
-pub(crate) fn play_avatar_site<const TRACE: bool, R: ScriptRegistry>(
+/// An Avatar's ability plays a site, from this hand slot or from the top of the atlas.
+pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
+    host: Unit,
     hand_idx: Option<usize>,
     spot: Spot,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let avatar = *state.avatar_of(player).ok_or("no avatar")?;
+    let player = host.controller;
     let card = site_to_play(state, player, hand_idx).ok_or("no site to play")?;
-    if !SitePlay::of_avatar(state, player, &avatar, hand_idx.is_none()).allows(state, card, spot) {
+    if !SitePlay::of_avatar(state, player, &host, hand_idx.is_none()).allows(state, card, spot) {
         return Err("illegal site placement");
     }
     let (site, shift) = spot.enter::<TRACE>(state, player, card, trace);
-    commit_site_play::<TRACE, R>(state, &avatar, hand_idx, site, shift, registry, trace);
+    commit_site_play::<TRACE, R>(state, &host, hand_idx, site, shift, registry, trace);
     Ok(())
 }
 
@@ -448,9 +447,9 @@ pub(crate) fn take_site_from_hand(player: &mut PlayerState, index: usize, site: 
     }
 }
 
-pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
+fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    avatar: &Unit,
+    host: &Unit,
     hand_idx: Option<usize>,
     mut site: Site,
     shift: Option<RiftShift>,
@@ -464,7 +463,7 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
         take_site_from_hand(p, idx, &site);
     } else {
         let (card, already_revealed) = p.take_atlas_top().expect("validated top site");
-        let reveal_for_play = avatar.card.plays_only_from_atlas();
+        let reveal_for_play = host.card.plays_only_from_atlas();
         if site.face_down.is_some() {
             site.trap_revealed = already_revealed || reveal_for_play;
             if TRACE && reveal_for_play && !already_revealed {
@@ -472,21 +471,17 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
-    let unit = state.avatar_of_mut(player).expect("validated avatar");
-    unit.tapped = true;
-    if hand_idx.is_none() && matches!(avatar.card.atlas_play(),Some(AtlasPlay::TopAdjacentOnly {move_there:true})) {
-        state.finish_later(Waiting::Site(SiteFollowUp::Pathfinder {
-            avatar: avatar.id,
-            sq: site.sq,
-        }));
+    state.tap(host.id);
+    if hand_idx.is_none() && matches!(host.card.atlas_play(),Some(AtlasPlay::TopAdjacentOnly {move_there:true})) {
+        state.finish_later(Waiting::Site(SiteFollowUp::Pathfinder { unit: host.id, sq: site.sq }));
     }
-    if hand_idx.is_some() && let Some(earth) = rubble_after_earth(state, avatar) {
+    if hand_idx.is_some() && let Some(earth) = rubble_after_earth(state, host) {
         state.finish_later(Waiting::Site(SiteFollowUp::Geomancer {
-            earth, avatar: avatar.id,
+            earth, avatar: host.id,
             sq: site.sq,
         }));
     }
-    druid_follow_up(state, avatar, player);
+    druid_follow_up(state, host, player);
     if let Some(shift) = shift {
         shift.apply::<TRACE>(state, player, trace);
     }
@@ -643,22 +638,21 @@ pub(crate) fn resolve_trap<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn reveal_unplayable_top<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    host: Unit,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    if state.avatar_of(player).is_some_and(|avatar| avatar.id == source_id) {
-        let avatar = state.avatar_of(player).ok_or("no avatar")?;
-        if !can_reveal_unplayable_top(state, player, avatar) {
-            return Err("atlas reveal unavailable");
-        }
-        let card = state.players[player as usize].reveal_atlas_top();
-        if TRACE {
-            trace.push(TraceHit { card, controller: player, hook_kind: HookKind::AtlasReveal });
-        }
-        state.avatar_of_mut(player).unwrap().tapped = true;
-        return Ok(());
+    if crate::catalog::genesis_zones::settles(&host) {
+        return crate::catalog::genesis_zones::reveal_unplayable_settlers::<TRACE>(state, player, host, trace);
     }
-    crate::catalog::genesis_zones::reveal_unplayable_settlers::<TRACE>(state, player, source_id, trace)
+    if host.controller != player || !can_reveal_unplayable_top(state, player, &host) {
+        return Err("atlas reveal unavailable");
+    }
+    let card = state.players[player as usize].reveal_atlas_top();
+    if TRACE {
+        trace.push(TraceHit { card, controller: player, hook_kind: HookKind::AtlasReveal });
+    }
+    state.tap(host.id);
+    Ok(())
 }
 
 fn can_replace_rubble_public(
@@ -667,9 +661,8 @@ fn can_replace_rubble_public(
     avatar: &Unit,
 ) -> bool {
     avatar.card.replaces_rubble_from_atlas()
-        && !avatar.tapped
-        && !avatar.is_disabled()
         && !avatar.silenced
+        && state.can_pay_tap_cost(avatar)
         && !state.players[player as usize].atlas.is_empty()
         && filter_squares(adjacent_area(avatar.sq, state.edges_connected()), |sq| {
             state.sites[sq].is_some_and(|site| site.replaceable_rubble())
@@ -682,9 +675,8 @@ fn can_reveal_unplayable_top(
     avatar: &Unit,
 ) -> bool {
     let public_ready = (avatar.card.plays_only_from_atlas()
-        && !avatar.tapped
-        && !avatar.is_disabled()
         && !avatar.silenced
+        && state.can_pay_tap_cost(avatar)
         && !state.players[player as usize].atlas.is_empty())
         || can_replace_rubble_public(state, player, avatar);
     public_ready && SitePlay::of_avatar(state, player, avatar, true).atlas_plays(state).is_empty()
@@ -821,10 +813,14 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
 
 /// The earth a site needs for the Geomancer's Rubble, printed or borrowed.
 fn rubble_after_earth(state: &GameState, avatar: &Unit) -> Option<u8> {
-    crate::abilities_layer::rule(state, avatar, |card| match card.atlas_play() {
+    crate::abilities_layer::rule(state, avatar, earth_for_rubble)
+}
+
+pub(crate) fn earth_for_rubble(card: CardId) -> Option<u8> {
+    match card.atlas_play() {
         Some(AtlasPlay::ReplaceRubble { fill_void_after_earth }) => Some(fill_void_after_earth),
         _ => None,
-    })
+    }
 }
 
 fn rubble_choices(state: &GameState, avatar: u16) -> u32 {
@@ -952,9 +948,9 @@ impl SiteFollowUp {
         trace: &mut Vec<TraceHit>,
     ) {
         match self {
-            Self::Pathfinder { avatar, sq } => {
-                if let Some(&Unit { controller, card, .. }) = state.unit_index(avatar).map(|index| &state.units[index]) {
-                    crate::catalog::site_triggers::walk_to_site::<TRACE, R>(state, controller, card, sq, registry, trace);
+            Self::Pathfinder { unit, sq } => {
+                if let Some(index) = state.unit_index(unit) {
+                    crate::catalog::site_triggers::walk_to_site::<TRACE, R>(state, state.units[index], sq, registry, trace);
                 }
             }
             Self::Geomancer { avatar, sq, earth } => {

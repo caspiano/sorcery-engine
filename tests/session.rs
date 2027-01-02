@@ -529,8 +529,12 @@ fn blind_atlas_state(
         state::Site,
     };
     let card = |name: &str| card_by_name(name).unwrap_or_else(|| panic!("{name}"));
+    // Vivien has the ability of the enemy Avatar.
+    let borrowed = source_name.strip_prefix("Vivien beside ");
     let avatar_for = |q: u8| {
-        if q == seat && source_name != "Frontier Settlers" {
+        if let Some(name) = borrowed.filter(|_| q != seat) {
+            card(name)
+        } else if q == seat && source_name != "Frontier Settlers" && borrowed.is_none() {
             card(source_name)
         } else {
             card("Sorcerer")
@@ -549,10 +553,10 @@ fn blind_atlas_state(
     for sq in 0..20u8 {
         let mut site = Site::played(card("Valley"), seat, sq);
         let isolated = [1u8, 5].contains(&sq);
-        if !surrounded && source_name == "Geomancer" && isolated {
+        if !surrounded && source_name.ends_with("Geomancer") && isolated {
             site = Site { is_rubble: true, ..Site::played(card("Rubble"), seat, sq) };
         }
-        state.sites[sq as usize] = if !surrounded && source_name != "Geomancer" && isolated {
+        state.sites[sq as usize] = if !surrounded && !source_name.ends_with("Geomancer") && isolated {
             None
         } else {
             Some(site)
@@ -568,8 +572,9 @@ fn blind_atlas_state(
         state.players[i].atlas = vec![card("Observatory"), card(top_name)].into();
         state.players[i].spellbook = vec![card("Bosk Troll"); 10].into();
     }
-    let source = if source_name == "Frontier Settlers" {
-        let id = summon_token_at(&mut state, "Frontier Settlers", seat, 6, Region::Surface).unwrap();
+    let minion = if borrowed.is_some() { "Vivien the Enchantress" } else { "Frontier Settlers" };
+    let source = if borrowed.is_some() || source_name == minion {
+        let id = summon_token_at(&mut state, minion, seat, 6, Region::Surface).unwrap();
         let slot = state.unit_index(id).unwrap();
         state.units[slot].entered_turn = 1;
         id
@@ -591,8 +596,8 @@ fn blind_atlas_pre_commit_hides_top_and_post_commit_reveals_for_both_viewers() {
         "Rift Valley",
         "Spike Trap",
     ];
-    for source_name in ["Pathfinder", "Frontier Settlers", "Geomancer"] {
-        let requires_reveal = source_name != "Geomancer";
+    for source_name in ["Pathfinder", "Frontier Settlers", "Geomancer", "Vivien beside Pathfinder", "Vivien beside Geomancer"] {
+        let requires_reveal = !source_name.ends_with("Geomancer");
         for seat in 0..2u8 {
             let viewer = Player::try_from(seat).unwrap();
             let waiting = Player::try_from(1 - seat).unwrap();

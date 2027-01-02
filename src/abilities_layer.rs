@@ -2,18 +2,20 @@
 //!
 //! Engine abilities key on the card behind a unit. A unit can also count as having another
 //! card's printed abilities: a stored grant (`grant_abilities`) or a derived rule
-//! (`catalog::borrowed_abilities::derived_grants`). `cards` is the one lookup that lists a unit's
+//! (`catalog::borrowed_abilities`). `cards` is the one lookup that lists a unit's
 //! own card first, then every card it borrows from.
 //!
-//! * Activated abilities use a read-only host with a different printed definition.
-//!   No realm projection or recursive expansion is needed for discovery.
+//! * Activated abilities: `offers` lists the abilities of one host, a unit viewed with a card's text.
+//!   Every ability function takes the host that uses it, never "the Avatar", so any unit can have
+//!   the ability. The unit in the realm stays itself throughout.
 //! * Start and end of turn triggers and Deathrites: collected once per card in `cards`.
 //! * Passive power, movement, range, damage prevention and thresholds: `passives`.
 //! * Keywords: `granted_keywords` adds the printed keywords of every borrowed card.
 
-use crate::cards::CardId;
-use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, Activation, resolve_action};
+use crate::cards::{CardId, Keywords};
+use crate::effects::ScriptRegistry;
+use crate::engine::{Action, Activation, PullApartSource};
+use crate::sites::placement::Spot;
 use crate::state::{GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
@@ -43,23 +45,32 @@ pub(crate) struct Grant {
 pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) grants: Vec<Grant>,
-    /// Set while a borrowed ability is expanded or applied, so the layer does not recurse.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
-    suspended: bool,
+    /// The "once on your turn" abilities used this turn: the unit, and the card that the ability is printed on.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) used: Vec<(u16, CardId)>,
 }
 
 impl Effects {
     pub(crate) const EMPTY: Self = Self {
         grants: Vec::new(),
-        suspended: false,
+        used: Vec::new(),
     };
 }
 
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.grants.is_empty() && !self.suspended
+        self.grants.is_empty() && self.used.is_empty()
     }
+}
+
+/// Whether the unit has used its "once on your turn" ability of this card.
+pub(crate) fn used_up(state: &GameState, unit: u16, card: CardId) -> bool {
+    state.abilities_layer.used.contains(&(unit, card))
+}
+
+pub(crate) fn use_up(state: &mut GameState, unit: u16, card: CardId) {
+    state.abilities_layer.used.push((unit, card));
 }
 
 /// `unit` also has the printed abilities of `card` for `duration`. A mask replaces the unit's
@@ -92,16 +103,15 @@ pub(crate) fn on_damaged(state: &mut GameState, unit: u16) {
 
 #[inline]
 pub(crate) fn may_borrow(state: &GameState, unit: &Unit) -> bool {
-    !state.abilities_layer.suspended
-        && ((!unit.silenced && (unit.inherited.is_some() || !state.abilities_layer.grants.is_empty()))
-            || crate::catalog::borrowed_abilities::may_derive(state, unit))
+    (!unit.silenced && (unit.inherited.is_some() || !state.abilities_layer.grants.is_empty()))
+        || crate::catalog::borrowed_abilities::may_derive(state, unit)
 }
 
 /// Keep distinct grants, including a second copy of the bearer's own
 /// text. Movement +X and triggered abilities count each source.
 pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     let mut out = CardList::new();
-    if state.abilities_layer.suspended || unit.card.resists_modification() {
+    if unit.card.resists_modification() {
         return out;
     }
     if !unit.silenced {
@@ -113,8 +123,9 @@ pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     }
     // A bearer can lose its own text without losing text granted by its
     // equipment, even when the two sources have the same printed name.
-    crate::catalog::borrowed_abilities::derived_grants(state, unit, &mut out);
+    crate::catalog::borrowed_abilities::bust_grants(state, unit, &mut out);
     if !unit.silenced && let Some((_, card)) = unit.inherited { out.push(card); }
+    crate::catalog::borrowed_abilities::realm_grants(state, unit, &mut out);
     out
 }
 
@@ -247,41 +258,82 @@ pub(crate) fn granted_keywords(state: &GameState, unit: &Unit) -> u32 {
     let kw = granted(state, unit).iter().fold(0, |acc, card| acc | card.def().keywords.0);
     if unit.is_avatar {
         // Avatars cannot gain Stealth, enter other regions, or take on a type.
-        use crate::cards::Keywords as K;
+        use Keywords as K;
         return kw & !(K::STEALTH | K::VOIDWALK | K::BURROWING | K::SUBMERGE | K::EVIL | K::AUTOMATON);
     }
     kw
 }
 
 pub(crate) fn any_active(state: &GameState) -> bool {
-    !state.abilities_layer.suspended
-        && (state.abilities_layer.grants.iter().any(|g| {
-            state.unit_index(g.unit).is_some() && (g.duration == GrantDuration::Mask || g.turn == state.turn)
-        }) || state.units.iter().any(|u| u.inherited.is_some()) || crate::catalog::borrowed_abilities::derives_any(state))
+    state.abilities_layer.grants.iter().any(|g| {
+        state.unit_index(g.unit).is_some() && (g.duration == GrantDuration::Mask || g.turn == state.turn)
+    }) || state.units.iter().any(|u| u.inherited.is_some()) || crate::catalog::borrowed_abilities::derives_any(state)
 }
 
-/// Only the definition changes. Ownership, controller, physical identity and
-/// location are those of the host. State queries still see the original realm.
+/// The activated abilities that `host` has from its card. Only the card of a borrowing host differs from the
+/// unit in the realm.
 fn offers<R: ScriptRegistry>(state: &GameState, player: PlayerId, host: &Unit, registry: &R, out: &mut Vec<Action>) {
     out.clear();
+    crate::actions::offer_avatar_abilities(state, player, host, out);
     if host.is_avatar {
-        crate::actions::offer_avatar(state, player, host, out);
-    } else if state.unit_index(host.id).is_some_and(|slot| state.units[slot].card != host.card)
-        && crate::catalog::genesis_zones::can_use_borrowed_site_ability(state, player, host)
-    {
-        out.push(Action::activate(host.id, Activation::PlayOrDrawSite));
+        crate::actions::offer_site_action(state, player, host, out);
+    } else {
+        name_source(host.id, out);
     }
-    if !host.is_avatar { crate::catalog::druid::offer(state, host, out); }
     crate::actions::offer_unit(state, host, registry, out);
     crate::catalog::archimago::offer(state, player, host, out);
-    crate::catalog::site_triggers::offer_discard_blast(state, player, host, out);
     crate::catalog::borrowed_abilities::offer_host(state, player, host, out);
+    crate::catalog::genesis_zones::offer_host(state, player, host, out);
+    crate::catalog::identity_control::offer_host(state, player, host, out);
+    crate::catalog::mephistopheles::offer_host(state, player, host, out);
+    crate::catalog::minion_drags::offer_host(state, player, host, out);
+    crate::catalog::minion_flights::offer_host(state, player, host, out);
+    crate::catalog::minion_turn_choices::offer_host(state, player, host, out);
+    crate::catalog::site_triggers::offer_discard_blast(state, player, host, out);
+    crate::catalog::unit_projectiles::offer_host(state, player, host, out);
 }
 
-/// View the granted registration on its host without giving the host
-/// the donor's physical identity or changing its state in the realm.
-pub(crate) fn borrowed_host(unit: &Unit, card: CardId) -> Unit {
-    Unit { card, silenced: false, copied_from: Some(unit.physical_card()), ..*unit }
+/// The Avatar's abilities leave out who has them, because each player has one Avatar. A minion that borrows
+/// one uses it beside the Avatar, so the same ability has to name the minion.
+fn name_source(source_id: u16, out: &mut [Action]) {
+    for action in out {
+        let ability = match *action {
+            Action::FloodAndTeleport { sq } => Activation::FloodAndTeleport { sq },
+            Action::PullApart { source: PullApartSource::Avatar, sq, direction } => Activation::PullApart { sq, direction },
+            other => match Spot::of(other) {
+                Some((None, spot)) => spot.activation(),
+                _ => continue,
+            },
+        };
+        *action = Action::activate(source_id, ability);
+    }
+}
+
+/// A unit with the text of a card that it borrows from in place of its own. It is the same unit: it keeps its
+/// place, its controller and every keyword that it has in the realm.
+pub(crate) fn borrowed_host(state: &GameState, unit: &Unit, card: CardId) -> Unit {
+    Unit {
+        card,
+        silenced: false,
+        copied_from: Some(unit.physical_card()),
+        extra_keywords: Keywords(unit.extra_keywords.0 | state.unit_keywords(unit).0),
+        ..*unit
+    }
+}
+
+/// The unit as it uses an ability of its own or of the card that lends it the ability.
+pub(crate) fn host(state: &GameState, id: u16, lender: Option<CardId>) -> Option<Unit> {
+    let unit = state.live_unit(id)?;
+    Some(lender.map_or(unit, |card| borrowed_host(state, &unit, card)))
+}
+
+/// The unit as it uses an ability of `card`, if it still has that ability. For abilities that wait for a choice.
+pub(crate) fn host_of(state: &GameState, id: u16, card: CardId) -> Option<Unit> {
+    let unit = state.live_unit(id)?;
+    if unit.card == card {
+        return Some(unit);
+    }
+    has_source(state, &unit, card).then(|| borrowed_host(state, &unit, card))
 }
 
 fn borrowed_actions<R: ScriptRegistry>(
@@ -298,7 +350,7 @@ fn borrowed_actions<R: ScriptRegistry>(
         if definitions.is_empty() { continue; }
         offers(state, player, unit, registry, &mut own);
         for card in definitions {
-            let host = borrowed_host(unit, card);
+            let host = borrowed_host(state, unit, card);
             offers(state, player, &host, registry, &mut choices);
             crate::resolution::target_priority::filter_as(state, player, &mut choices, Some((unit.id, card)));
             for &action in &choices {
@@ -315,9 +367,6 @@ fn borrowed_actions<R: ScriptRegistry>(
 pub(crate) fn offer_borrowed<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>,
 ) {
-    if !any_active(state) {
-        return;
-    }
     for (action, ..) in borrowed_actions(state, player, registry) {
         if !out.contains(&action) {
             out.push(action);
@@ -325,43 +374,9 @@ pub(crate) fn offer_borrowed<R: ScriptRegistry>(
     }
 }
 
-/// Applies a borrowed action with its unit wearing the borrowed card. Returns None when the
-/// action is not borrowed.
-pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
-) -> Option<Result<(), crate::game::ActionError>> {
-    if !any_active(state) {
-        return None;
-    }
-    let (_, unit_id, card) = borrowed_actions(state, player, registry).into_iter().find(|(a, ..)| *a == action)?;
-    if action == Action::activate(unit_id, Activation::PlayOrDrawSite) {
-        return Some(crate::actions::acting::actors(state, player, action).activate(state, |state| {
-            crate::catalog::genesis_zones::borrowed_site_ability::<TRACE>(state, player, unit_id, card, trace);
-            Ok(())
-        }));
-    }
-    let index = state.unit_index(unit_id)?;
-    // Registered actions resolve against the host directly. Let them use
-    // the normal action boundary, including targeting and resting effects.
-    if let Action::ActivateAbility { ability, .. } = action
-        && crate::actions::registered::registration(
-            state, &borrowed_host(&state.units[index], card), ability, registry,
-        ).is_some()
-    {
-        return None;
-    }
-    let (own, prev_copy) = (state.units[index].card, state.units[index].copied_from);
-    state.units[index].copied_from = Some(state.units[index].physical_card());
-    state.units[index].card = card;
-    state.abilities_layer.suspended = true;
-    let chooser = if state.turn_controlled { state.action_player() } else { player };
-    let result = resolve_action::<TRACE, R>(state, chooser, action, registry, trace);
-    state.abilities_layer.suspended = false;
-    if let Some(index) = state.unit_index(unit_id)
-        && state.units[index].card == card
-    {
-        state.units[index].card = own;
-        state.units[index].copied_from = prev_copy;
-    }
-    Some(result)
+/// The card that lends the ability used by this action, if the unit that uses it borrows the ability.
+pub(crate) fn lender<R: ScriptRegistry>(
+    state: &GameState, player: PlayerId, action: Action, registry: &R,
+) -> Option<CardId> {
+    borrowed_actions(state, player, registry).into_iter().find(|(a, ..)| *a == action).map(|(.., card)| card)
 }

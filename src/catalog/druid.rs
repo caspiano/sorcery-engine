@@ -34,17 +34,15 @@ pub(crate) fn offer(state: &GameState, unit: &Unit, out: &mut Vec<Action>) {
 pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: crate::state::PlayerId,
-    source_id: u16,
+    druid: Unit,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let index = state.unit_index(source_id).ok_or("missing companion source")?;
-    let druid = state.units[index];
     if state.phase != Phase::Main || druid.controller != player || !can_activate(state, &druid) {
         return Err("illegal companion summon");
     }
     let CompanionRule::SummonThenFlip { tap, .. } = druid.card.companion_rule().ok_or("no companion")?;
-    state.units[index].tapped = true;
+    state.tap(druid.id);
     if TRACE {
         trace.push(TraceHit {
             card: druid.card,

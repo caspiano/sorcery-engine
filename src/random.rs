@@ -713,7 +713,7 @@ pub(crate) fn fishing_actions(state: &GameState, player: PlayerId, out: &mut Vec
     for salmon in state
         .units
         .iter()
-        .filter(|unit| grants_fishing(state, unit))
+        .filter(|unit| fishing_card(state, unit).is_some())
     {
         for fisher in state.units.iter().filter(|unit| {
             shares_site(unit, salmon) && unit.id != salmon.id && can_fish(state, unit, player)
@@ -727,12 +727,14 @@ fn shares_site(fisher: &Unit, salmon: &Unit) -> bool {
     crate::ecs::geometry::occupied_squares(fisher) & bit(salmon.sq) != 0
 }
 
-fn grants_fishing(state: &GameState, unit: &Unit) -> bool {
-    matches!(unit.card.random_event(),Some(RandomEvent::TapOtherHereD20{..}))
-        && !unit.silenced
-        && !unit.is_disabled()
-        && !unit.marked_for_death
-        && state.sites[usize::from(unit.sq)].is_some()
+/// The card that lets others here fish, if this unit has such an ability.
+fn fishing_card(state: &GameState, unit: &Unit) -> Option<crate::cards::CardId> {
+    if unit.marked_for_death || state.sites[usize::from(unit.sq)].is_none() {
+        return None;
+    }
+    crate::abilities_layer::active_rule(state, unit, |card| {
+        matches!(card.random_event(), Some(RandomEvent::TapOtherHereD20 { .. })).then_some(card)
+    })
 }
 
 fn can_fish(state: &GameState, fisher: &Unit, player: PlayerId) -> bool {
@@ -753,13 +755,13 @@ pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(
     if !shares_site(&unit, &salmon)
         || unit.id == salmon.id
         || !can_fish(state, &unit, player)
-        || !grants_fishing(state, &salmon)
     {
         return Err("illegal fishing ability");
     }
+    let source_card = fishing_card(state, &salmon).ok_or("illegal fishing ability")?;
     state.units[fisher].tapped = true;
     let ctx = EffectCtx {
-        source_card: salmon.card,
+        source_card,
         source_unit: Some(salmon.id),
         controller: player,
         sq: salmon.sq,
@@ -769,7 +771,7 @@ pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(
     };
     if TRACE {
         trace.push(TraceHit {
-            card: salmon.card,
+            card: source_card,
             controller: player,
             hook_kind: HookKind::Activate,
         });

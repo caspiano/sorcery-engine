@@ -448,7 +448,7 @@ fn arbalest_counts_distinct_traits_on_the_unit_hit() {
     let index = state.unit_index(frog).unwrap();
     state.units[index].power_mod = 12;
     state.units[index].extra_keywords.0 |= Keywords::SPELLCASTER | Keywords::BURROWING | Keywords::VOIDWALK;
-    state.persecutor_brand = Some(frog);
+    state.persecutor_brands = vec![frog];
     state.turn += 1;
     for (name, player, sq, bearer) in [
         ("Peacemaker Arbalest", 0, 2, shooter),

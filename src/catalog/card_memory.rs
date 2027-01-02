@@ -157,6 +157,7 @@ card_memory! {
     puppets: super::identity_control::Puppet = identity_control.puppets, |puppet| puppet.victim, stays;
     warps: super::warp::Effect = warps, |warp| warp.unit_id, this_turn;
     mix_buffs: super::artifacts_avatars::MixBuff = mix_buffs, |buff| buff.unit_id, this_turn;
+    brands: u16 = persecutor_brands, |id| *id, this_turn;
     power_curses: super::witch::PowerCurse = witch_curses.power, |curse| curse.target, until(|curse| curse.expires_for);
     draws_on_attack: super::immediate_magic::DrawOnAttack = immediate_magic.draw_on_attack, |draw| draw.target, this_turn;
     blades: super::borrowed_abilities::Blade = borrowed_abilities.blades, |blade| blade.unit, used(|blade| &mut blade.turn);
@@ -198,11 +199,7 @@ card_memory! {
     eaten: (u16, u8) = borrowed_abilities.eaten, |row| row.0, stays;
     spent_aims: u16 = minion_entry.spent_aims, |id| *id, stays;
     spent_settlers: u16 = genesis_zones.settlers_spent, |id| *id, stays;
-    movers: u16 = minion_turn_choices.movers_used, |id| *id, happened;
-    throws: (u16, u16) = minion_drags.throws, |row| row.0, used(|row| &mut row.1);
-    snails: (u16, u16) = identity_control.snail_used, |row| row.0, used(|row| &mut row.1);
-    dragonlords: (u16, u16) = borrowed_abilities.dragonlord_used, |row| row.0, used(|row| &mut row.1);
-    liars: (u16, u16) = borrowed_abilities.lies_used, |row| row.0, used(|row| &mut row.1);
+    abilities_used: (u16, CardId) = abilities_layer.used, |row| row.0, happened;
     staff_casts: (u16, u16) = equipment_rules.bearer_magic_casts, |row| row.0, happened;
 }
 

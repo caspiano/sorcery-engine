@@ -34,7 +34,7 @@ fn resolve(state: &mut GameState, ctx: &EffectCtx) {
     let host = if unit.card == ctx.source_card {
         *unit
     } else {
-        crate::abilities_layer::borrowed_host(unit, ctx.source_card)
+        crate::abilities_layer::borrowed_host(state, unit, ctx.source_card)
     };
     let mut valid = false;
     choices(state, &host, &mut |_, target| valid |= target == ctx.target_unit);

@@ -8,15 +8,18 @@ use crate::cards::{CardId, CardType};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
-use crate::state::{GameState, PlayerId};
+use crate::state::{GameState, PlayerId, Unit};
 use crate::unit_magic::{MagicRequest, PreparedMagic};
+
+/// The unit that uses the ability, and the card that the ability is printed on.
+type Source = (u16, CardId);
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Archimago {
     selection: SmallVec<[usize; COPY_OFFERINGS]>,
     copies: Option<[CardId; COPY_OFFERINGS]>,
-    prompt: PromptFrame<CardId, Action>,
+    prompt: PromptFrame<Source, Action>,
 }
 
 impl Archimago {
@@ -33,14 +36,15 @@ impl Archimago {
     }
 }
 
-pub(crate) fn offer(state: &GameState, player: PlayerId, host: &crate::state::Unit, out: &mut Vec<Action>) {
-    if host.is_avatar && available_to(state, player, host, host.card) {
+pub(crate) fn offer(state: &GameState, player: PlayerId, host: &Unit, out: &mut Vec<Action>) {
+    if available_to(state, player, host) {
         out.push(Action::CopyFromCemetery { source_id: host.id });
     }
 }
 
-fn available_to(state: &GameState, player: PlayerId, unit: &crate::state::Unit, definition: CardId) -> bool {
-    matches!(definition.avatar_cast_mode(), Some(AvatarCastMode::BanishCemeteryMagicCopyOne { .. })) && !unit.silenced && !unit.is_disabled()
+fn available_to(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
+    matches!(unit.card.avatar_cast_mode(), Some(AvatarCastMode::BanishCemeteryMagicCopyOne { .. }))
+        && unit.controller == player && !unit.silenced && !unit.is_disabled()
         && state.available_mana(player) >= u16::from(crate::collection::access_cost(state))
         && state.controlled_cemetery(player)
             .iter()
@@ -50,7 +54,7 @@ fn available_to(state: &GameState, player: PlayerId, unit: &crate::state::Unit, 
             == COPY_OFFERINGS
 }
 
-fn choose_offerings(state: &mut GameState, player: PlayerId, definition: CardId, selection: SmallVec<[usize; COPY_OFFERINGS]>) {
+fn choose_offerings(state: &mut GameState, player: PlayerId, source: Source, selection: SmallVec<[usize; COPY_OFFERINGS]>) {
     let owner = state.effective_cemetery_owner(player);
     let choices: SmallVec<[Action; 4]> = state.players[usize::from(owner)]
         .cemetery
@@ -64,7 +68,7 @@ fn choose_offerings(state: &mut GameState, player: PlayerId, definition: CardId,
         })
         .chain(std::iter::once(Action::ChooseCemeteryCard { card: None }))
         .collect();
-    let prompt = PromptFrame::open(state, player, definition, choices);
+    let prompt = PromptFrame::open(state, player, source, choices);
     state.archimago = Some(Box::new(Archimago {
         selection,
         copies: None,
@@ -72,19 +76,18 @@ fn choose_offerings(state: &mut GameState, player: PlayerId, definition: CardId,
     }));
 }
 
-pub(crate) fn start(state: &mut GameState, player: PlayerId, source_id: u16) -> Result<(), &'static str> {
-    let avatar = state.avatar_of(player).filter(|host| host.id == source_id).ok_or("invalid cemetery copy source")?;
-    if !available_to(state, player, avatar, avatar.card) {
+pub(crate) fn start(state: &mut GameState, player: PlayerId, host: Unit) -> Result<(), &'static str> {
+    if !available_to(state, player, &host) {
         return Err("Archimago needs three Magic spells and any cemetery access cost");
     }
-    choose_offerings(state, player, avatar.card, SmallVec::new());
+    choose_offerings(state, player, (host.id, host.card), SmallVec::new());
     Ok(())
 }
 
 fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    definition: CardId,
+    source: Source,
     offering: &mut [usize; COPY_OFFERINGS],
     registry: &R,
     trace: &mut Vec<TraceHit>,
@@ -101,7 +104,7 @@ fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
     }
     if TRACE {
         trace.push(TraceHit {
-            card: definition,
+            card: source.1,
             controller: player,
             hook_kind: HookKind::Activate,
         });
@@ -135,7 +138,7 @@ fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     if !choices.is_empty() {
-        let prompt = PromptFrame::open(state, player, definition, SmallVec::from_vec(choices));
+        let prompt = PromptFrame::open(state, player, source, SmallVec::from_vec(choices));
         state.archimago = Some(Box::new(Archimago {
             selection: SmallVec::new(),
             copies: Some(copies),
@@ -154,9 +157,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     match action {
         Action::ChooseCemeteryCard { card } => {
-            // A borrowed definition is installed only while declaring the action.
-            // Keep its identity across replies and revalidate the grant before payment.
-            let definition = pending.prompt.continuation();
+            let source = pending.prompt.continuation();
             let mut selection = pending.selection.clone();
             if let Some(CemeteryCard { owner, index }) = card {
                 if owner != state.effective_cemetery_owner(player) {
@@ -164,10 +165,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 }
                 selection.push(index);
                 if selection.len() == COPY_OFFERINGS {
-                    if !state.avatar_of(player).is_some_and(|unit| {
-                        crate::abilities_layer::has_source(state, unit, definition)
-                            && available_to(state, player, unit, definition)
-                    }) {
+                    // The unit can have lost a borrowed ability since it declared it.
+                    if !crate::abilities_layer::host_of(state, source.0, source.1)
+                        .is_some_and(|host| available_to(state, player, &host))
+                    {
                         return Err(ActionError::InvalidChoice("Archimago ability is no longer available"));
                     }
                     let seat = &mut state.players[usize::from(owner)];
@@ -189,14 +190,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 (None, _) => {}
                 (Some(_), chosen) if chosen.len() == COPY_OFFERINGS => {
                     let mut offerings: [usize; COPY_OFFERINGS] = chosen.try_into().expect("validated width");
-                    // The Avatar acts only now. Until it pays, the player can take the choice back.
-                    let avatar = state.players[usize::from(player)].avatar_unit_id;
-                    crate::actions::acting::Actors::unit(avatar).activate(state, |state| {
-                        choose_copy::<TRACE, R>(state, player, definition, &mut offerings, registry, trace);
+                    // The unit acts only now. Until it pays, the player can take the choice back.
+                    crate::actions::acting::Actors::unit(source.0).activate(state, |state| {
+                        choose_copy::<TRACE, R>(state, player, source, &mut offerings, registry, trace);
                         Ok::<_, ActionError>(())
                     })?;
                 }
-                (Some(_), _) => choose_offerings(state, player, definition, selection),
+                (Some(_), _) => choose_offerings(state, player, source, selection),
             }
         }
         Action::CastCopiedMagic {

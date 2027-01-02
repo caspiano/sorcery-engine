@@ -25,7 +25,7 @@ use crate::grid::{Loc, Region};
 use crate::casting::minion::{effect_locations, for_each_location, nearby_effect_locations};
 use crate::movement::MovePath;
 use crate::sites::placement::{Anchor, SitePlay, Spot};
-use crate::sites::play::SiteFollowUp;
+use crate::sites::play::{AvatarSiteAction, SiteFollowUp};
 use crate::storyline::Waiting;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::summon::{Arrival, EntryBatch, MinionEntry};
@@ -58,6 +58,8 @@ pub(crate) enum SiteRule {
     Dryad,
     /// Play a site from hand, or draw a site.
     Reed,
+    /// What this Avatar's "Tap → Play or draw a site" says, used by another unit that has the ability.
+    Avatar(CardId),
 }
 
 /// A physical selection retained privately until placement.
@@ -134,10 +136,17 @@ fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> 
     if rule == SiteRule::Dryad {
         return SitePlay::onto_rubble(state, player, at).atlas_plays(state).into_iter().map(|spot| spot.action(None)).collect();
     }
-    let mut out: Vec<Action> = SitePlay::anywhere(state, player).hand_plays(state, |_| true)
-        .into_iter().map(|(hand_idx, spot)| spot.action(Some(hand_idx))).collect();
-    crate::sites::play::offer_collection_sites(state, player, &mut out);
-    if !state.players[usize::from(player)].atlas.is_empty() && !state.has_no_atlas(player) {
+    let AvatarSiteAction { play_from_hand, draw_from_atlas } = match rule {
+        SiteRule::Avatar(card) => card.avatar_site_action().unwrap_or(AvatarSiteAction { play_from_hand: false, draw_from_atlas: false }),
+        _ => AvatarSiteAction { play_from_hand: true, draw_from_atlas: true },
+    };
+    let mut out = Vec::new();
+    if play_from_hand {
+        out.extend(SitePlay::anywhere(state, player).hand_plays(state, |_| true)
+            .into_iter().map(|(hand_idx, spot)| spot.action(Some(hand_idx))));
+        crate::sites::play::offer_collection_sites(state, player, &mut out);
+    }
+    if draw_from_atlas && !state.players[usize::from(player)].atlas.is_empty() && !state.has_no_atlas(player) {
         out.push(Action::AvatarDrawSite);
     }
     out
@@ -146,10 +155,22 @@ fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> 
 fn do_site_action<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
+    rule: SiteRule,
     action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    let played = match action {
+        Action::PlayCollectionSite { sq, .. } => Some(sq),
+        _ => Spot::of(action).map(|(_, spot)| spot.sq),
+    };
+    if let (SiteRule::Avatar(card), Some(sq)) = (rule, played)
+        && let Some(earth) = crate::sites::play::earth_for_rubble(card)
+    {
+        // "Adjacent to you" is adjacent to the player's Avatar, whichever unit has the ability.
+        let avatar = state.players[usize::from(player)].avatar_unit_id;
+        state.finish_later(Waiting::Site(SiteFollowUp::Geomancer { avatar, sq, earth }));
+    }
     if action == Action::AvatarDrawSite {
         crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Atlas, 1, trace);
     } else if let Action::PlayCollectionSite { card, sq } = action {
@@ -172,7 +193,7 @@ fn start_site_play<const TRACE: bool, R: ScriptRegistry>(
     let choices = site_choices(state, player, rule, at);
     match choices.as_slice() {
         [] => {}
-        [only] => do_site_action::<TRACE, R>(state, player, *only, registry, trace),
+        [only] => do_site_action::<TRACE, R>(state, player, rule, *only, registry, trace),
         _ => open(state, Prompt::Site { player, rule, at }),
     }
 }
@@ -632,9 +653,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let mut entered = None;
     let mut played = false;
     match (payload, action) {
-        (Prompt::Site { player, .. }, action) => {
+        (Prompt::Site { player, rule, .. }, action) => {
             played = action != Action::AvatarDrawSite;
-            do_site_action::<TRACE, R>(state, player, action, registry, trace);
+            do_site_action::<TRACE, R>(state, player, rule, action, registry, trace);
         }
         (Prompt::Access { mut plan, cost }, Action::ChoosePayment { pay }) => {
             if pay {
@@ -709,49 +730,46 @@ fn can_tap(state: &GameState, unit: &Unit) -> bool {
     !unit.silenced && state.can_pay_tap_cost(unit)
 }
 
-/// Whether a minion with an Avatar's "Tap → Play or draw a site" can use it (Vivien the Enchantress).
-pub(crate) fn can_use_borrowed_site_ability(state: &GameState, player: PlayerId, host: &Unit) -> bool {
-    host.card.avatar_site_action().is_some_and(|action| action.play_from_hand && action.draw_from_atlas)
+/// Whether a minion with an Avatar's "Tap → Play or draw a site" can use it.
+fn can_play_or_draw(state: &GameState, player: PlayerId, host: &Unit) -> bool {
+    !host.is_avatar
+        && host.controller == player
+        && host.card.avatar_site_action().is_some()
         && can_tap(state, host)
-        && !site_choices(state, player, SiteRule::Reed, host.sq).is_empty()
+        && !site_choices(state, player, SiteRule::Avatar(host.card), host.sq).is_empty()
 }
 
 /// Tap the minion, then let its controller play a site from hand or draw one.
-pub(crate) fn borrowed_site_ability<const TRACE: bool>(
-    state: &mut GameState, player: PlayerId, id: u16, card: CardId, trace: &mut Vec<TraceHit>,
-) {
-    let Some(slot) = state.unit_index(id) else { return };
-    state.units[slot].tapped = true;
-    TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
-    let at = state.units[slot].sq;
-    open(state, Prompt::Site { player, rule: SiteRule::Reed, at });
+pub(crate) fn play_or_draw<const TRACE: bool>(
+    state: &mut GameState, player: PlayerId, host: Unit, trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
+    if !can_play_or_draw(state, player, &host) {
+        return Err("illegal site ability");
+    }
+    state.tap(host.id);
+    TraceHit::record::<TRACE>(trace, host.card, player, HookKind::Activate);
+    open(state, Prompt::Site { player, rule: SiteRule::Avatar(host.card), at: host.sq });
+    Ok(())
 }
 
-/// The donor supplies the rule and activation trace. The receiver supplies
+/// The card with the ability supplies the rule. The unit that has it supplies
 /// its own name when the search is declared, even if the grant later ends.
-fn search_source(state: &GameState, unit: &Unit) -> Option<(CardId, FindRule)> {
-    if let Some(rule) = tap_search(unit.card) {
-        return Some((unit.card, rule));
-    }
-    if !crate::abilities_layer::may_borrow(state, unit) {
-        return None;
-    }
-    crate::abilities_layer::granted(state, unit).into_iter()
-        .find_map(|card| tap_search(card).map(|rule| (card, rule)))
+fn tap_search_plan(state: &GameState, player: PlayerId, host: &Unit) -> Option<SearchPlan> {
+    let rule = tap_search(host.card)?;
+    let name = state.live_unit(host.id)?.card;
+    let at = Loc { sq: host.sq, region: host.region };
+    let plan = SearchPlan::new(player, rule, host.id, name, at);
+    (can_tap(state, host) && state.next_id != 0 && plan.can_start(state)).then_some(plan)
 }
 
-fn tap_search_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
-    let at = Loc { sq: unit.sq, region: unit.region };
-    let Some((_, rule)) = search_source(state, unit) else { return false };
-    unit.controller == player
-        && can_tap(state, unit)
-        && state.next_id != 0
-        && SearchPlan::new(player, rule, unit.id, unit.card, at).can_start(state)
+/// Whether the unit has the Frontier Settlers' ability.
+pub(crate) fn settles(unit: &Unit) -> bool {
+    unit.card.genesis_zone_rule() == Some(GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
 }
 
 fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     if unit.controller != player
-        || unit.card.genesis_zone_rule() != Some(GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
+        || !settles(unit)
         || !can_tap(state, unit)
         || state.genesis_zones.settlers_spent.contains(&unit.id)
         || state.players[usize::from(player)].atlas.is_empty()
@@ -767,29 +785,24 @@ fn settlers_plays(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activ
         return Vec::new();
     }
     SitePlay::adjacent_to(state, player, Anchor::Unit(*unit)).atlas_plays(state).into_iter()
-        .map(|Spot { sq, copy_from, direction }| match direction {
-            Some(direction) => Activation::PlayAtlasInRift { sq, direction, copy_from },
-            None => Activation::PlayAtlas { sq, copy_from },
-        })
+        .map(Spot::activation)
         .collect()
 }
 
 pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
     if state.active_player != player || state.phase != Phase::Main || state.has_pending_response() {
         return Err("atlas reveal unavailable");
     }
-    let index = state.unit_index(source_id).ok_or("atlas reveal unavailable")?;
-    let unit = state.units[index];
     if !settlers_public_ready(state, player, &unit) || !settlers_plays(state, player, &unit).is_empty() {
         return Err("atlas reveal unavailable");
     }
-    state.units[index].tapped = true;
-    state.genesis_zones.settlers_spent.push(source_id);
+    state.tap(unit.id);
+    state.genesis_zones.settlers_spent.push(unit.id);
     TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
     TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
@@ -797,23 +810,27 @@ pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if state.active_player != player || state.phase != Phase::Main {
+    for unit in &state.units {
+        offer_host(state, player, unit, out);
+    }
+}
+
+pub(crate) fn offer_host(state: &GameState, player: PlayerId, unit: &Unit, out: &mut Vec<Action>) {
+    if state.active_player != player || state.phase != Phase::Main || unit.controller != player {
         return;
     }
-    for unit in state.units.iter().filter(|unit| unit.controller == player) {
-        if tap_search_ready(state, player, unit) {
-            out.push(Action::ActivateAbility { source_id: unit.id, ability: Activation::Search });
-        }
-        if settlers_public_ready(state, player, unit) {
-            let plays = settlers_plays(state, player, unit);
-            if plays.is_empty() {
-                out.push(Action::ActivateAbility {
-                    source_id: unit.id,
-                    ability: Activation::RevealAtlas,
-                });
-            } else {
-                out.extend(plays.into_iter().map(|ability| Action::ActivateAbility { source_id: unit.id, ability }));
-            }
+    if can_play_or_draw(state, player, unit) {
+        out.push(Action::activate(unit.id, Activation::PlayOrDrawSite));
+    }
+    if tap_search_plan(state, player, unit).is_some() {
+        out.push(Action::activate(unit.id, Activation::Search));
+    }
+    if settlers_public_ready(state, player, unit) {
+        let plays = settlers_plays(state, player, unit);
+        if plays.is_empty() {
+            out.push(Action::activate(unit.id, Activation::RevealAtlas));
+        } else {
+            out.extend(plays.into_iter().map(|ability| Action::activate(unit.id, ability)));
         }
     }
 }
@@ -821,42 +838,30 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
 pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    source_id: u16,
+    unit: Unit,
     ability: Activation,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let index = state.unit_index(source_id).ok_or("missing unit")?;
-    let unit = state.units[index];
-    let action = Action::ActivateAbility { source_id, ability };
     let mut offered = Vec::new();
-    offer_abilities(state, player, &mut offered);
-    if !offered.contains(&action) {
+    offer_host(state, player, &unit, &mut offered);
+    if !offered.contains(&Action::activate(unit.id, ability)) {
         return Err("illegal ability");
     }
-    let search = if ability == Activation::Search {
-        Some(search_source(state, &unit).ok_or("search no longer available")?)
-    } else {
-        None
-    };
-    state.units[index].tapped = true;
-    TraceHit::record::<TRACE>(trace, search.map_or(unit.card, |(definition, _)| definition), player, HookKind::Activate);
-    state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source_id), None);
-    if let Some((_, rule)) = search {
-        let at = Loc { sq: unit.sq, region: unit.region };
-        SearchPlan::new(player, rule, source_id, unit.card, at).begin(state);
+    let search = (ability == Activation::Search).then(|| tap_search_plan(state, player, &unit)).flatten();
+    state.tap(unit.id);
+    TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+    state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(unit.id), None);
+    if let Some(plan) = search {
+        plan.begin(state);
         return Ok(());
     }
     // Reveal and play the topmost site. The Settlers move there afterwards and lose the ability.
-    let spot = match ability {
-        Activation::PlayAtlas { sq, copy_from } => Spot { sq, copy_from, direction: None },
-        Activation::PlayAtlasInRift { sq, direction, copy_from } => Spot { sq, copy_from, direction: Some(direction) },
-        _ => unreachable!("offered atlas placement"),
-    };
-    state.genesis_zones.settlers_spent.push(source_id);
+    let spot = Spot::of_activation(ability).expect("offered atlas placement");
+    state.genesis_zones.settlers_spent.push(unit.id);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
     TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
-    state.finish_later(Waiting::Site(SiteFollowUp::SettlersEntry { unit: source_id, sq: spot.sq }));
+    state.finish_later(Waiting::Site(SiteFollowUp::SettlersEntry { unit: unit.id, sq: spot.sq }));
     spot.play::<TRACE, R>(state, player, None, registry, trace);
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
     Ok(())

@@ -135,7 +135,7 @@ fn prompt_targets(s: &GameState, player: PlayerId, reply: Action) -> bool {
         Some(Window::Catalog(MinionTurnChoices)) => s.minion_turn_choices.prompt.as_ref()
             .and_then(|prompt| unit_card(s, prompt.payload().targeting_unit()?)),
         Some(Window::Catalog(BorrowedAbilities)) => s.borrowed_abilities.prompt.as_ref()
-            .and_then(|prompt| unit_card(s, prompt.payload().targeting_unit()?)),
+            .and_then(|prompt| prompt.payload().targeting_card()),
         Some(Window::Catalog(SiteTrigger)) => {
             return s.site_triggers.prompt.as_ref().is_some_and(|prompt| prompt.payload().asks_target());
         }
