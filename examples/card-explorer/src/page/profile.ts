@@ -112,6 +112,7 @@ export function renderProfile() {
   chart.className = y ? "grid" : "curve";
   chart.classList.toggle("chosen", chosen > 0);
   chart.replaceChildren(...(y ? createGrid() : createBars()));
+  outlineCells((cell) => cell.ariaPressed === "true");
   fitLabels();
   note.textContent = text;
   byId("profileClear").hidden = !groups.length;
@@ -172,6 +173,30 @@ function createGrid(): HTMLElement[] {
     ...columns.map((value) => create("span", valueName(axes.x, value), "label")),
   ];
 }
+
+/** Draws one line around cells that touch, and not a box around each. */
+function outlineCells(isMarked: (cell: HTMLElement) => boolean) {
+  const marked = new Set(cellButtons().filter(isMarked).map(placeOf));
+  for (const cell of cellButtons()) {
+    const [column, line] = [Number(cell.dataset.column), Number(cell.dataset.line)];
+    const isOutlined = marked.has(placeOf(cell));
+    cell.classList.toggle("outlined", isOutlined);
+    if (!isOutlined) continue;
+    // In the order of CSS: top, right, bottom, left.
+    const isOpen = [
+      `${column},${line - 1}`,
+      `${column + 1},${line}`,
+      `${column},${line + 1}`,
+      `${column - 1},${line}`,
+    ].map((place) => marked.has(place));
+    cell.style.setProperty("--edges", isOpen.map((open) => (open ? "0" : "1px")).join(" "));
+    // Lines go on across the gap to the next cell.
+    cell.style.setProperty("--reach", isOpen.map((open) => (open ? "-1px" : "0")).join(" "));
+  }
+}
+
+const placeOf = ({ dataset }: HTMLElement) => `${dataset.column},${dataset.line}`;
+const cellButtons = () => [...chart.querySelectorAll<HTMLElement>("[data-column]")];
 
 // Both
 
@@ -266,7 +291,6 @@ function filterOn(groups: Cells[]) {
 function setUpDragging() {
   let start: { column: number; line: number; removes: boolean } | undefined;
   let area: Area | undefined;
-  const cells = () => [...chart.querySelectorAll<HTMLElement>("[data-column]")];
 
   /** The cell at the pointer, or the nearest one. */
   const cellAt = ({ clientX, clientY }: PointerEvent) => {
@@ -277,12 +301,13 @@ function setUpDragging() {
       const down = drawn.axes.y ? Math.max(top - clientY, clientY - bottom, 0) : 0;
       return across + down;
     };
-    const nearest = cells().reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    const nearest = cellButtons().reduce((a, b) => (distance(b) < distance(a) ? b : a));
     return { column: Number(nearest.dataset.column), line: Number(nearest.dataset.line) };
   };
   const ordered = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
-  const showArea = () => {
-    for (const cell of cells()) {
+  /** Shows what would be chosen. With Shift that is at most the new area. */
+  const showArea = (narrows = false) => {
+    for (const cell of cellButtons()) {
       const [column, line] = [Number(cell.dataset.column), Number(cell.dataset.line)];
       const isInside =
         !!area &&
@@ -292,12 +317,17 @@ function setUpDragging() {
         line <= area.lines[1];
       cell.classList.toggle("dragged", isInside);
     }
+    outlineCells((cell) => {
+      const isDragged = cell.classList.contains("dragged");
+      if (isDragged || (narrows && area)) return isDragged && !start?.removes;
+      return cell.ariaPressed === "true";
+    });
     note.textContent = area ? describe(area) : drawn.note;
   };
   const stretchTo = (event: PointerEvent) => {
     const { column, line } = cellAt(event);
     area = { columns: ordered(start!.column, column), lines: ordered(start!.line, line) };
-    showArea();
+    showArea(event.shiftKey);
   };
   const stop = () => {
     start = area = undefined;
