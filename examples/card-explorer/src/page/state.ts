@@ -1,10 +1,10 @@
-import { abilityFields, cardFields, effectFields } from "../data/fields";
-import { fold } from "../data/names";
 import type { Row } from "../data/types";
+import { createSpelling } from "../data/values";
+import type { Copies } from "../deck/zones";
 import type { RelatedCards } from "../related/types";
 import { compile } from "../search/compile";
 import { addPart, type Filters, joinFilters, readFilters } from "../search/query-text";
-import { abilityRows, cardRows, hasCollection, relatedCards } from "./catalogue";
+import { abilityRows, cardRows, knowsOwned, relatedCards } from "./catalogue";
 import { byId, plural } from "./dom";
 
 export type View = "cards" | "images" | "abilities";
@@ -18,6 +18,8 @@ export interface Ranking extends RelatedCards {
   name: string | null;
 }
 
+export const catalogueSpelling = createSpelling(cardRows);
+
 /** What the page shows. The query text is kept in the search box. */
 export const state = {
   view: "cards" as View,
@@ -26,9 +28,9 @@ export const state = {
   /** Set while the query has a related-card term, which then orders the results. */
   ranking: null as Ranking | null,
   /** The deck: card name to copies. */
-  picks: new Map<string, number>(),
+  picks: new Map() as Copies,
   /** The cards outside the deck that some cards can bring in. */
-  collection: new Map<string, number>(),
+  collection: new Map() as Copies,
 };
 
 export const searchBox = byId<HTMLInputElement>("q");
@@ -40,11 +42,9 @@ export function onRender(callback: () => void) {
 }
 export const renderPage = () => render();
 
-let showResults = () => {};
-/** Called when a button elsewhere on the page starts a search. */
-export function onSearch(callback: () => void) {
-  showResults = callback;
-}
+const searchStarted: (() => void)[] = [];
+/** Called when a button elsewhere on the page starts a search, so that its results come into view. */
+export const onSearch = (callback: () => void) => searchStarted.push(callback);
 
 export const showsAbilities = () => state.view === "abilities";
 export const visibleRows = () => (showsAbilities() ? abilityRows : cardRows);
@@ -53,7 +53,7 @@ export const countRows = (count: number) =>
 export const rowNoun = () => (showsAbilities() ? "ability" : "card");
 
 export const searchOptions = {
-  hasCollection,
+  knowsOwned,
   relate: (field: string, value: string) =>
     relatedCards.find(field, value, [...state.picks.keys()]).cards,
 };
@@ -66,7 +66,7 @@ export function setQuery(query: string) {
   searchBox.value = query;
   readQuery();
   render();
-  showResults();
+  for (const callback of searchStarted) callback();
 }
 
 /** Narrows the current query by one more term. */
@@ -84,35 +84,9 @@ export function applyFilters() {
   render();
 }
 
-/** The values a row has for a field. Mechanics include what test games saw. */
-export function valuesOf(row: Row, field: string): string[] {
-  const values = allValues(row, field)
-    .flat()
-    .filter((value) => value != null);
-  return [...new Set(values.map(String))];
-}
-
-function allValues({ fields, abilities, seen }: Row, field: string): unknown[] {
-  if (cardFields.includes(field)) return [fields[field]];
-  const read = (holder: object) => (holder as Record<string, unknown>)[field];
-  if (abilityFields.includes(field)) return abilities.map(read);
-  const groups = effectFields.includes(field) ? [...abilities, ...seen] : abilities;
-  return groups.flatMap((group) => group.terms.map(read));
-}
-
-const spellings = new Map<string, Map<string, string>>();
-
 /** The catalogue's spelling of a folded value, for fields that the sidebar offers. */
 function sidebarSpelling(field: string, value: string): string | undefined {
   const { options } = byId<HTMLSelectElement>("facet");
   const isOffered = [...options].some((option) => option.value === field);
   return isOffered ? catalogueSpelling(field, value) : undefined;
-}
-
-export function catalogueSpelling(field: string, value: string): string | undefined {
-  if (!spellings.has(field)) {
-    const values = cardRows.flatMap((row) => valuesOf(row, field));
-    spellings.set(field, new Map(values.map((name) => [fold(name), name])));
-  }
-  return spellings.get(field)!.get(value);
 }

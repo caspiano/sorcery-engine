@@ -102,8 +102,8 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
     }
 
     // Ability headings and lines that only list keywords say what a card has, not what it does.
-    const withoutHeadings = card.text.replace(/^(Genesis|Deathrite)\s*(→|->)/gm, (_, heading) => {
-      has.set(stemsOf(heading), "Has " + heading);
+    const withoutHeadings = card.text.replace(abilityHeading, (_, headings: string) => {
+      for (const heading of headings.split(" & ")) has.set(stemsOf(heading), "Has " + heading);
       return "";
     });
     const listsKeywords = (line: string) =>
@@ -317,6 +317,10 @@ export function createIdeas(rows: Row[], popularity: (name: string) => number) {
 
   return { find, countIn, ideasOf };
 }
+
+/** Such as `Genesis →`, which can need elements: `(F)(F) — Genesis →`. */
+const abilityHeading =
+  /^(?:(?:\([AEFW]\))+\s*[—–-]\s*)?((?:Genesis|Deathrite)(?: & (?:Genesis|Deathrite))*)\s*(?:→|->)/gm;
 
 /** Transfers name two places. Every other term is about its first argument. */
 const subjectsOf = ({ op, arg }: Term) => arg.slice(0, op === "Transfer" ? 2 : 1);

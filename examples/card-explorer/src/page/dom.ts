@@ -41,16 +41,17 @@ export function createFold(
   heading: HTMLElement[],
   className: string,
   createContent: () => HTMLElement[],
+  { isOpen = false } = {},
 ) {
   const content = create("div");
-  content.hidden = true;
-  const toggle = button("", () => {
-    if (!content.childElementCount) content.append(...createContent());
-    content.hidden = !content.hidden;
-    toggle.setAttribute("aria-expanded", String(!content.hidden));
-  });
+  const show = (isShown: boolean) => {
+    if (isShown && !content.childElementCount) content.append(...createContent());
+    content.hidden = !isShown;
+    toggle.setAttribute("aria-expanded", String(isShown));
+  };
+  const toggle = button("", () => show(content.hidden));
   toggle.className = "fold";
-  toggle.setAttribute("aria-expanded", "false");
+  show(isOpen);
   toggle.append(...heading);
   const box = create("div", null, className);
   box.append(toggle, content);

@@ -3,7 +3,7 @@ import { rowOf } from "./catalogue";
 import { createCardHeading, createCardText, createPicture } from "./card-view";
 import { byId, create } from "./dom";
 import { createRelatedPanel } from "./related-panel";
-import { state } from "./state";
+import { onSearch, state } from "./state";
 
 /* The card dialog. Previous and next walk through the current results. */
 
@@ -17,6 +17,7 @@ export function setUpCardDialog() {
   byId("zoomPrev").onclick = () => walk(-1);
   byId("zoomNext").onclick = () => walk(1);
   byId("zoomClose").onclick = closeCard;
+  onSearch(closeCard);
   dialog.onclick = ({ target }) => {
     if (target === dialog) closeCard();
   };
@@ -28,7 +29,7 @@ export function setUpCardDialog() {
 }
 
 export const isCardOpen = () => dialog.open;
-export const closeCard = () => dialog.close();
+const closeCard = () => dialog.close();
 
 export function openCard(row: Row, from: Row[] = []) {
   shown = row;
@@ -45,8 +46,9 @@ export function openCard(row: Row, from: Row[] = []) {
   const back = byId("zoomBack");
   back.hidden = !trail.length;
   if (trail.length) back.textContent = `← ${trail.at(-1)!.card.name}`;
-  const position = state.matches.indexOf(row);
-  const last = state.matches.length - 1;
+  const names = namesInResults();
+  const position = names.indexOf(card.name);
+  const last = names.length - 1;
   byId("zoomAt").textContent =
     position < 0 ? "" : `${(position + 1).toLocaleString()} of ${(last + 1).toLocaleString()}`;
   byId<HTMLButtonElement>("zoomPrev").disabled = position < 1;
@@ -60,8 +62,12 @@ function followTo(name: string) {
   openCard(rowOf(name), [...trail, rowOf(shown!.card.name)]);
 }
 
+/** A card can have several effects in the results, but the dialog shows it once. */
+const namesInResults = () => [...new Set(state.matches.map(({ card }) => card.name))];
+
 function walk(step: number) {
-  const position = shown ? state.matches.indexOf(shown) : -1;
-  const next = position < 0 ? undefined : state.matches[position + step];
-  if (next) openCard(next);
+  const names = namesInResults();
+  const position = shown ? names.indexOf(shown.card.name) : -1;
+  const next = position < 0 ? undefined : names[position + step];
+  if (next) openCard(rowOf(next));
 }

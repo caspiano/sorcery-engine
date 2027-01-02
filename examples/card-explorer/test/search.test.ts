@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { compile, UnknownFieldError } from "../src/search/compile";
-import { checkSearch, hasCollection, rows, search, testWithExtra } from "./helpers";
+import { checkSearch, knowsOwned, rows, search, testWithExtra } from "./helpers";
 
 test("whole word versus fragment", () => {
   assert(search("text:here").length > search("word:here").length);
@@ -43,7 +43,7 @@ test("malformed or unsupported queries are rejected", () => {
   const malformed = ["[", "(word:here", 'text:"', "scope:here |", "[op:Read {mode:May}]"];
   const unsupported = ["oops:abc", "word>abc", "cost:none"];
   for (const query of [...malformed, ...unsupported]) assert.throws(() => compile(query), query);
-  assert.throws(() => compile("owned>0", { hasCollection: false }));
+  assert.throws(() => compile("owned>0", { knowsOwned: false }));
   assert.throws(() => compile("does:"), /Expected a value/);
   assert.throws(() => compile("does:draws to:)"), /Expected a value/);
 });
@@ -108,7 +108,7 @@ test("two numbers on a card can be compared", () => {
   }
 });
 
-test.skipIf(!hasCollection)("every card is either owned or not", () => {
+test.skipIf(!knowsOwned)("every card is either owned or not", () => {
   assert.equal(search("owned>0").length + search("owned:0").length, rows.length);
 });
 

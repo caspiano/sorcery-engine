@@ -28,7 +28,7 @@ export interface CompileOptions {
   /** Finds the cards for `counters:`, `with:` and the other relation fields. */
   relate?: (field: string, value: string) => { has(name: string): boolean };
   /** Whether `owned` is known. */
-  hasCollection?: boolean;
+  knowsOwned?: boolean;
   /** Receives whatever passes the other filters where the query has a cursor. */
   collect?: (scope: Scope) => void;
 }
@@ -203,8 +203,8 @@ class Parser {
     const value = this.value(field);
     if (!field) return ({ row }) => String(row.fields.search).includes(value);
     if (relationFields.includes(field)) return this.relation(field, operator, value);
-    if (field === "owned" && !this.options.hasCollection) {
-      throw new QueryError("No collection is loaded, so owned copies are unknown");
+    if (field === "owned" && !this.options.knowsOwned) {
+      throw new QueryError("This copy does not know which cards you own");
     }
     if (numericFields.has(field)) return numberFilter(field, operator, value);
 

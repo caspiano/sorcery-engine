@@ -32,6 +32,8 @@ interface Answer extends RelatedCard {
 }
 
 interface CounterData {
+  /** Card names in the order that the packed numbers mean. */
+  names: string[];
   rows: Row[];
   duels: Duels;
   /** Avatar to [rival, wins, games, expected win rate]. */
@@ -41,7 +43,14 @@ interface CounterData {
   popularity: (name: string) => number;
 }
 
-export function createCounters({ rows, duels, matchups, partners, popularity }: CounterData) {
+export function createCounters({
+  names,
+  rows,
+  duels,
+  matchups,
+  partners,
+  popularity,
+}: CounterData) {
   const typeOf = new Map(rows.map(({ card }) => [card.name, card.type]));
   const isAvatar = (name: string) => typeOf.get(name) === "Avatar";
   const cache = new Map<string, RelatedCards>();
@@ -75,7 +84,7 @@ export function createCounters({ rows, duels, matchups, partners, popularity }: 
       for (const [line, packed] of lists) {
         const [way, level, reason] = duels.lines[line];
         for (const id of unpackNumbers(packed)) {
-          addAnswer(table, rows[id].card.name, name, {
+          addAnswer(table, names[id], name, {
             way: way as WayKey,
             level,
             reason,

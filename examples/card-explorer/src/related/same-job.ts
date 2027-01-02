@@ -52,8 +52,7 @@ export function createSameJob(rows: Row[]) {
 /** Avatars, sites and spells come from different parts of a deck and cannot replace each other. */
 const slotOf = ({ type }: Card) => (type === "Avatar" || type === "Site" ? type : "Spell");
 
-const isToken = ({ token, type, cost }: Card) =>
-  token || (["Minion", "Artifact"].includes(type) && cost == null);
+const isToken = ({ token }: Card) => token;
 
 const hasSize = ({ type, defence }: Card) => type !== "Avatar" && defence != null;
 const sizeOf = ({ attack, defence }: Card) => (attack! + defence!) / 2;

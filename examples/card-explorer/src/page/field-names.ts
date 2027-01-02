@@ -1,6 +1,6 @@
 import { capitalise, spaced } from "../data/names";
 import { hookName } from "../wording";
-import { hasCollection, meta } from "./catalogue";
+import { knowsOwned, meta } from "./catalogue";
 import { byId } from "./dom";
 
 /** The sidebar fields, grouped as its menu shows them. */
@@ -104,6 +104,6 @@ export function fillFieldMenus() {
 }
 
 function hasData(field: string): boolean {
-  if (field === "owned") return hasCollection;
+  if (field === "owned") return knowsOwned;
   return field === "hits" || field === "removes" ? !!meta.boards : true;
 }

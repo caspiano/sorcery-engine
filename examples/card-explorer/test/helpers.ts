@@ -25,10 +25,10 @@ export const cardOf = (name: string) => rowOf(name).card;
 /** For tests that need the data of `--extra`. The engine cannot supply it. */
 export const testWithExtra = test.skipIf(!related.duels);
 
-export const hasCollection = !!meta.collection;
+export const knowsOwned = !!meta.collection;
 export const shortlist = ["Shellycoat", "Sugarplum Pixies"];
 const searchOptions = {
-  hasCollection,
+  knowsOwned,
   relate: (field: string, value: string) => lookup.find(field, value, shortlist).cards,
 };
 

@@ -6,6 +6,7 @@ import { openCard } from "./card-dialog";
 import { button, create, createFold, plural } from "./dom";
 import { fieldHelp, plainName } from "./field-names";
 import { createFitNote, createStepper } from "./picks";
+import { createRules } from "./rules-text";
 import { narrowBy, state } from "./state";
 
 /** Shows a card the way the current view does. */
@@ -24,7 +25,7 @@ export function createCardRow(row: Row): HTMLElement {
   if (card.art) thumbnail.append(createPicture(card));
 
   const rules = create("div", null, "rules");
-  rules.append(...(card.text || "—").split(/\n+/).map((line) => create("p", line)));
+  rules.append(...createRules(card.text || "—"));
   const reason = state.ranking?.cards.get(card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
   rules.append(createFitNote(card));
@@ -89,10 +90,9 @@ export function createCardHeading(row: Row): HTMLElement[] {
   name.id = "zoomName";
   const line = create("div", null, "facts");
   line.append(createBadge(card), create("span", facts.filter(Boolean).join(" · ")));
+  if (card.token) return [name, line];
   const collection = create("span", null, "beside");
   collection.append(create("small", "Collection"), createStepper(card, "collection"));
-  // An Avatar or a site is never in a Collection.
-  collection.hidden = card.type === "Avatar" || card.type === "Site";
   const deck = create("span", null, "beside");
   deck.append(create("small", "Deck"), createStepper(card));
   return [name, deck, collection, line];
@@ -101,7 +101,7 @@ export function createCardHeading(row: Row): HTMLElement[] {
 /** The rules and what the engine says about them, for the card dialog. */
 export function createCardText(row: Row): HTMLElement[] {
   const rules = create("section", null, "rules");
-  rules.append(...(row.card.text || "No rules text").split(/\n+/).map((line) => create("p", line)));
+  rules.append(...createRules(row.card.text || "No rules text"));
   const reason = state.ranking?.cards.get(row.card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
   rules.append(createFitNote(row.card));

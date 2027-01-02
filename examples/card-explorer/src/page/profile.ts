@@ -1,3 +1,4 @@
+import { valuesOf } from "../data/values";
 import { numericFields } from "../data/fields";
 import type { Row } from "../data/types";
 import {
@@ -9,7 +10,7 @@ import {
   toggleCells,
   writeChartQuery,
 } from "../search/chart-cells";
-import { hasCollection } from "./catalogue";
+import { knowsOwned } from "./catalogue";
 import { byId, create, setPressed } from "./dom";
 import { fieldName, valueName } from "./field-names";
 import { setSelect } from "./select-menu";
@@ -20,7 +21,6 @@ import {
   countRows,
   rowsMatching,
   searchBox,
-  valuesOf,
 } from "./state";
 
 /*
@@ -30,7 +30,7 @@ import {
  */
 
 const fields = ["cost", "power", "attack", "defense", "element", "elements", "type", "rarity"];
-if (hasCollection) fields.push("owned");
+if (knowsOwned) fields.push("owned");
 
 /** Fields whose values have an order of their own, which is not the alphabet. */
 const knownOrder: Record<string, string[]> = {
@@ -73,6 +73,8 @@ export function setUpProfile() {
   setUpDragging();
   byId("profileClear").onclick = () => filterOn([]);
   new ResizeObserver(fitLabels).observe(chart);
+  // The fonts of the page arrive after the first drawing, and are wider.
+  document.fonts.ready.then(fitLabels);
   setSelect("profileX", fields.includes(x) ? x : "cost");
   setSelect("profileY", fields.includes(y) ? y : "");
   xMenu.onchange = yMenu.onchange = () => {
@@ -341,7 +343,7 @@ function setUpDragging() {
 function fitLabels() {
   chart.classList.remove("upright");
   const labels = [...chart.querySelectorAll<HTMLElement>(".label")];
-  if (!labels.some((label) => label.scrollWidth > label.clientWidth)) return;
+  if (!labels.some((label) => label.scrollWidth > label.clientWidth + 2)) return;
   const longest = Math.max(...labels.map((label) => label.scrollWidth));
   chart.style.setProperty("--label", `${longest}px`);
   chart.classList.add("upright");

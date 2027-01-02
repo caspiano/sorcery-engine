@@ -38,7 +38,9 @@ A strip has one mark for each of the 101 cards: Avatar, Atlas, Spellbook and Col
 
 Searches can use the deck too: `in:deck`, `!in:deck`, `with:deck` and `counters:deck`.
 
-**Linked cards** ranks every other card by its links to the deck: it brings an idea such as Ward that the deck uses, or the other way round. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards refer to each other, not how strong the deck is.
+**Synergies** ranks every other card by what it shares with the deck: it brings an idea such as Ward that the deck uses, or the other way round. Sites count too. Cards with Submerge go with water sites and cards with Burrowing go with land. Spells that the sites cannot cast drop to the end. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards work together, not how strong the deck is.
+
+Under the cards, **Also bring** lists what the deck needs on the table: the basic site that hides each trap, and the tokens its cards make. The engine names both, and `src/deck/extras.ts` collects them. Tokens have no number, because that depends on the game.
 
 **Pack** turns the panel into a list to tick off while you take the cards out of their boxes.
 

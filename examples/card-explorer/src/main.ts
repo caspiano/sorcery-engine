@@ -50,13 +50,15 @@ function render() {
     state.matches = [];
   }
   renderError(error);
-  if (!error) updateFieldMenus();
-
   byId("survey").hidden = !!error;
-  if (!error) renderProfile();
   renderResults(!!error);
-  renderSidebar();
-  renderQuickFilters();
+  // The rest counts cards with parts of the query, so it waits until the query makes sense.
+  if (!error) {
+    updateFieldMenus();
+    renderProfile();
+    renderSidebar();
+    renderQuickFilters();
+  } else state.ranking = null;
   renderRanking();
 
   // New results start at the top, also for a reader who was further down the old ones.

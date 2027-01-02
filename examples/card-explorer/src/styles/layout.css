@@ -138,8 +138,18 @@ aside {
     flex: 1;
     min-height: 42px;
   }
+  /* The bar has the whole width, but no room for a second line. */
   #panels .deck-strip {
+    flex-wrap: nowrap;
     flex-basis: 100%;
+  }
+  #panels .deck-strip span {
+    flex: var(--cards) 0 0;
+    width: auto;
+    height: 14px;
+  }
+  #panels .deck-strip [data-zone] {
+    order: 0;
   }
   /* A touch leaves the button hovered, which would look like it is still on. */
   #panels button[aria-pressed="false"] {

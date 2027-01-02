@@ -1,35 +1,34 @@
+import { valuesOf } from "../data/values";
 import { capitalise } from "../data/names";
-import type { Card, Row } from "../data/types";
+import type { Card } from "../data/types";
+import { createExtrasLookup, type Extra } from "../deck/extras";
 import type { Synergy } from "../related/synergies";
-import { deckParts, formatDecklist } from "../search/decklist";
+import { formatDecklist } from "../deck/export";
+import type { DeckCards, Pile, Zone } from "../deck/zones";
+import { elements } from "../data/fields";
 import { quote } from "../search/syntax";
 import { resetSuggestions } from "./autocomplete";
 import { openCard } from "./card-dialog";
-import {
-  abilityRows,
-  cardOf,
-  cardRows,
-  hasCollection,
-  related,
-  relatedCards,
-  rowOf,
-} from "./catalogue";
+import { cardOf, cardRows, knowsOwned, related, relatedCards, rowOf } from "./catalogue";
 import { renderCurve } from "./curve";
-import { button, byId, create, plural, setPressed } from "./dom";
+import { button, byId, create, createFold, plural, setPressed } from "./dom";
 import { setUpImport, showImport } from "./deck-import";
 import { renderStrip } from "./deck-strip";
 import { valueName } from "./field-names";
-import { clearPacked, createPackLine, packedCopies, readPacked } from "./packing";
+import { clearPacked, createPackLine, packedCopies, readPacked, type ToPack } from "./packing";
 import {
-  copiesNeeded,
+  cardsIn,
+  copiesMissing,
+  countCopies,
   createStepper,
-  type DeckCards,
   onPicksChange,
+  type PickedCard,
   setPicks,
   setUpPicks,
+  zonesInDeck,
 } from "./picks";
 import { setSelect } from "./select-menu";
-import { renderPage, searchBox, setQuery, state, valuesOf } from "./state";
+import { renderPage, searchBox, setQuery, state } from "./state";
 
 /* The deck beside the results: its cards, what they do together, and which of them fit. */
 
@@ -47,7 +46,7 @@ let previous: DeckCards | null = null;
 export function setUpDeck() {
   byId("deckFit").onclick = showFittingCards;
   byId("deckPartners").hidden = !related.with;
-  byId("deckPartners").onclick = () => setQuery("with:deck" + (hasCollection ? " owned>0" : ""));
+  byId("deckPartners").onclick = () => setQuery("with:deck" + (knowsOwned ? " owned>0" : ""));
   byId("deckCounters").hidden = !related.duels;
   byId("deckCounters").onclick = () => setQuery("counters:deck");
 
@@ -108,26 +107,15 @@ function replaceDeck(cards: DeckCards, text: string) {
   byId("deckUndo").hidden = false;
 }
 
-interface Pick {
-  row: Row;
-  card: Card;
-  count: number;
-}
-
-const picksIn = (copies: Map<string, number>): Pick[] =>
-  [...copies].map(([name, count]) => ({ row: rowOf(name), card: cardOf(name), count }));
-const picksInDeck = () => picksIn(state.picks);
-const copiesOf = (picks: Pick[]) => picks.reduce((total, { count }) => total + count, 0);
+/** Without the Collection. */
+const cardsInDeck = () =>
+  zonesInDeck().flatMap((zone) => (zone.pile === "picks" ? cardsIn(zone) : []));
+const extrasFor = createExtrasLookup(cardRows);
 
 function renderDeck(text: string) {
-  for (const row of [...cardRows, ...abilityRows]) {
-    const copies = state.picks.get(row.card.name) ?? 0;
-    row.fields.picked = copies;
-    row.fields.in = copies ? ["deck"] : [];
-  }
   previous = null;
-  const picks = picksInDeck();
-  const total = copiesOf([...picks, ...picksIn(state.collection)]);
+  const cards = zonesInDeck().flatMap(cardsIn);
+  const total = countCopies(cards);
   packing &&= total > 0;
   byId("deckPack").textContent = packing ? "Done" : "Pack";
   byId("deck").classList.toggle("packing", packing);
@@ -137,10 +125,7 @@ function renderDeck(text: string) {
     button.textContent = total ? `Deck ${total}` : "Deck";
     button.classList.toggle("filled", total > 0);
   }
-  const missing = [...new Set([...state.picks.keys(), ...state.collection.keys()])].reduce(
-    (sum, name) => sum + Math.max(0, copiesNeeded(name) - (cardOf(name).owned ?? Infinity)),
-    0,
-  );
+  const missing = copiesMissing();
   const hint = total ? "" : "Add cards with +, or import a deck.";
   note.textContent = [text, missing && `${missing} not owned`, hint].filter(Boolean).join(" · ");
 
@@ -153,37 +138,37 @@ function renderDeck(text: string) {
   for (const id of ["deckPack", "deckCopy", "deckClear"]) byId(id).hidden = !total;
   showImport(!total, { focus: false });
 
+  const inDeck = cardsInDeck();
   renderCurve(
     byId("deckCurve"),
-    picks
+    inDeck
       .filter(({ card }) => card.type !== "Site" && card.type !== "Avatar")
       .map(({ card, count }) => ({ cost: card.cost, count })),
   );
-  renderElements(picks);
+  renderElements(inDeck);
   renderTab();
 
   const fitOption = document.querySelector<HTMLOptionElement>("#sort [value=fit]")!;
   fitOption.hidden = !total;
   if (!total && fitOption.selected) setSelect("sort", "name");
-  // The results depend on the deck only if the query asks for it.
-  if (/\bpicked\b|[:=]"?deck\b/i.test(searchBox.value)) {
+  // The results depend on the deck only if the query or the order asks for it.
+  if (fitOption.selected || /\bpicked\b|[:=]\s*"?deck\b/i.test(searchBox.value)) {
     resetSuggestions();
     renderPage();
   }
 }
 
-const elements = ["Air", "Earth", "Fire", "Water"];
 const thresholdOf = (card: Card, element: string) => card.thresholds[element.toLowerCase()] ?? 0;
 
 /** Ranks the cards the deck could cast by what they share with it. */
 function showFittingCards() {
-  const cards = picksInDeck().map(({ card }) => card);
+  const cards = cardsInDeck().map(({ card }) => card);
   const sites = cards.filter((card) => card.type === "Site");
   const unused = elements.filter(
     (element) => !(sites.length ? sites : cards).some((card) => thresholdOf(card, element)),
   );
   const query = ["!in:deck"];
-  if (hasCollection) query.push("owned>0");
+  if (knowsOwned) query.push("owned>0");
   if (cards.some((card) => card.type === "Avatar")) query.push("!type:Avatar");
   // Before the first card with an element, every element is still possible.
   if (unused.length < elements.length) query.push(...unused.map((name) => `!element:${name}`));
@@ -192,9 +177,9 @@ function showFittingCards() {
 }
 
 /** For each element: the most that one spell needs, and how many sites provide it. */
-function renderElements(picks: Pick[]) {
+function renderElements(picks: PickedCard[]) {
   const lines = elements.flatMap((element) => {
-    const threshold = ({ card }: Pick) => thresholdOf(card, element);
+    const threshold = ({ card }: PickedCard) => thresholdOf(card, element);
     const spells = picks.filter((pick) => pick.card.type !== "Site" && threshold(pick));
     const sites = picks.filter((pick) => pick.card.type === "Site" && threshold(pick));
     if (!spells.length && !sites.length) return [];
@@ -203,7 +188,7 @@ function renderElements(picks: Pick[]) {
     line.append(
       create("b", element),
       create("span", highest ? `needs ${highest}` : "not needed"),
-      create("span", plural(copiesOf(sites), "site"), highest && !sites.length ? "over" : ""),
+      create("span", plural(countCopies(sites), "site"), highest && !sites.length ? "over" : ""),
     );
     return [line];
   });
@@ -229,91 +214,100 @@ function renderTab() {
 
 /** Rebuilds the list only when its cards change, so repeated clicks keep the keyboard focus. */
 function renderCards() {
-  const sorted = (copies: Map<string, number>) =>
-    [...copies.keys()].sort(
-      (a, b) => (cardOf(a).cost ?? 0) - (cardOf(b).cost ?? 0) || a.localeCompare(b),
-    );
-  const names = sorted(state.picks);
-  const inCollection = sorted(state.collection).map(rowOf);
-  const key = JSON.stringify([packing, names, inCollection.map(({ card }) => card.name)]);
+  const zones = zonesInDeck()
+    .map((zone) => ({ zone, cards: cardsIn(zone).sort(byCost) }))
+    .filter(({ cards }) => cards.length);
+  const extras = extrasFor(new Map([...state.collection, ...state.picks]));
+  const names = zones.map(({ zone, cards }) => [zone.title, ...cards.map(({ card }) => card.name)]);
+  const key = JSON.stringify([packing, names, extras]);
   if (view.dataset.key !== key) {
     view.dataset.key = key;
     counts.clear();
     view.replaceChildren(
-      ...deckParts.flatMap(({ title, holds }) => {
-        const rows = names.map(rowOf).filter((row) => holds(row.card));
-        if (!rows.length) return [];
-        return [createHeading("h3", title, holds), ...createLines(rows)];
-      }),
-      ...(inCollection.length ? [createCollectionHeading()] : []),
-      ...inCollection.map((row) => createLine(row, "collection")),
+      ...zones.flatMap(({ zone, cards }) => [
+        createHeading("h3", zone.title, zone),
+        ...createLines(zone, cards),
+      ]),
+      ...(extras.length ? [createExtras(extras)] : []),
     );
   }
-  const picks = picksInDeck();
-  const others = view.querySelector("#collectionCount");
-  if (others) others.textContent = String(copiesOf(picksIn(state.collection)));
-  for (const [count, holds] of counts) {
-    count.textContent = String(copiesOf(picks.filter(({ card }) => holds(card))));
-  }
+  for (const [count, zone] of counts) count.textContent = String(countCopies(cardsIn(zone)));
 }
 
-/** The number in each heading, and the cards it counts. */
-const counts = new Map<HTMLElement, (card: Card) => boolean>();
+const byCost = (a: PickedCard, b: PickedCard) =>
+  (a.card.cost ?? 0) - (b.card.cost ?? 0) || a.card.name.localeCompare(b.card.name);
 
-function createHeading(tag: "h3" | "h4", title: string, holds: (card: Card) => boolean) {
+/** The number in each heading, and the cards it counts. */
+const counts = new Map<HTMLElement, Zone>();
+
+function createHeading(tag: "h3" | "h4", title: string, zone: Zone) {
   const count = create("small");
-  counts.set(count, holds);
+  counts.set(count, zone);
   const heading = create(tag, title + " ");
   heading.append(count);
   return heading;
 }
 
-function createCollectionHeading() {
-  const count = create("small");
-  count.id = "collectionCount";
-  const heading = create("h3", "Collection ");
-  heading.append(count);
-  return heading;
+/** Tokens and the sites under traps, which are not part of the deck. */
+function createExtras(extras: Extra[]) {
+  const isOpen = packing || !!view.querySelector('.extras [aria-expanded="true"]');
+  const heading = create("h3", "Also bring ");
+  heading.append(create("small", extras.length));
+  return createFold([heading], "extras", () => extras.map(createExtraLine), { isOpen });
 }
 
-/** Spells are listed by type. An Atlas has only sites. */
-function createLines(rows: Row[]): HTMLElement[] {
-  const types = [...new Set(rows.map(({ card }) => card.type))].sort();
-  if (types.length < 2) return rows.map((row) => createLine(row));
+function createExtraLine({ name, count, neededBy }: Extra) {
+  const why = create("small", `for ${listNames(neededBy)}`);
+  why.title = neededBy.join(", ");
+  if (packing) {
+    const line = createPackLine({ name, count: count ?? 0, pile: "extras" }, renderPacked);
+    line.append(why);
+    return line;
+  }
+  const open = button(name, () => openCard(rowOf(name)));
+  open.className = "open";
+  const line = create("div", null, "pick");
+  line.append(create("small", count), open, why);
+  return line;
+}
+
+const listNames = ([first, ...others]: string[]) =>
+  others.length ? `${first} and ${others.length} more` : first;
+
+/** Spells are listed by type. The Collection is too short for that. */
+function createLines(zone: Zone, cards: PickedCard[]): HTMLElement[] {
+  const line = (pick: PickedCard) => createLine(pick, zone.pile);
+  const types = [...new Set(cards.map(({ card }) => card.type))].sort();
+  if (types.length < 2 || zone.pile === "collection") return cards.map(line);
   return types.flatMap((type) => [
-    createHeading("h4", type, (card) => card.type === type),
-    ...rows.filter(({ card }) => card.type === type).map((row) => createLine(row)),
+    createHeading("h4", type, { ...zone, holds: (card) => zone.holds(card) && card.type === type }),
+    ...cards.filter(({ card }) => card.type === type).map(line),
   ]);
 }
 
-const toPack = ({ card, count }: Omit<Pick, "row">, isInCollection: boolean) => ({
+const toPack = ({ card, count }: PickedCard, pile: Pile): ToPack => ({
   name: card.name,
   count,
-  isInCollection,
+  pile,
 });
 
 const renderPacked = () => {
-  const picks = picksInDeck();
-  const items = [
-    ...picks.map((pick) => toPack(pick, false)),
-    ...picksIn(state.collection).map((pick) => toPack(pick, true)),
-  ];
+  const items = zonesInDeck().flatMap((zone) =>
+    cardsIn(zone).map((pick) => toPack(pick, zone.pile)),
+  );
   const copies = items.reduce((total, { count }) => total + count, 0);
   byId("deckCount").textContent = `Packed ${packedCopies(items)} of ${copies}`;
 };
 
-function createLine(row: Row, part: keyof DeckCards = "picks") {
-  const { card } = row;
-  if (packing) {
-    const count = state[part].get(card.name)!;
-    return createPackLine(toPack({ card, count }, part === "collection"), renderPacked);
-  }
-  const name = button(row.card.name, () => openCard(row));
+function createLine(pick: PickedCard, pile: Pile) {
+  if (packing) return createPackLine(toPack(pick, pile), renderPacked);
+  const { row, card } = pick;
+  const name = button(card.name, () => openCard(row));
   name.className = "open";
   const line = create("div", null, "pick");
   const cost = create("small", row.card.cost);
   cost.title = "Mana cost";
-  line.append(cost, name, createStepper(card, part));
+  line.append(cost, name, createStepper(card, pile));
   return line;
 }
 
@@ -336,7 +330,7 @@ const createSection = (title: string, content: HTMLElement[]) =>
 /** One bar for each value of a field. Choosing one shows its cards. */
 function createMeters(field: string): HTMLElement[] {
   const copies = new Map<string, number>();
-  for (const { row, count } of picksInDeck()) {
+  for (const { row, count } of cardsInDeck()) {
     for (const value of valuesOf(row, field)) {
       if (value !== "-") copies.set(value, (copies.get(value) ?? 0) + count);
     }
@@ -397,9 +391,9 @@ function createSide(label: string, names: string[]) {
 }
 
 async function copyList() {
-  const byCard = (copies: Map<string, number>) =>
-    new Map(picksIn(copies).map(({ card, count }) => [card, count]));
-  const text = formatDecklist(byCard(state.picks), byCard(state.collection));
+  const byCard = (pile: Pile) =>
+    new Map([...state[pile]].map(([name, count]) => [cardOf(name), count]));
+  const text = formatDecklist({ picks: byCard("picks"), collection: byCard("collection") });
   try {
     await navigator.clipboard.writeText(text);
     note.textContent = "Copied. Paste it into the deck builder.";

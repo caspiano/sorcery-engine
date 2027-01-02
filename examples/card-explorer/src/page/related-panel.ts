@@ -1,13 +1,13 @@
+import { elements } from "../data/fields";
 import { fold } from "../data/names";
 import type { Card } from "../data/types";
 import type { RelatedCard } from "../related/types";
 import { quote } from "../search/syntax";
-import { closeCard } from "./card-dialog";
 import { createFace } from "./card-view";
 import {
   cardOf,
   hasCard,
-  hasCollection,
+  knowsOwned,
   offeredRelations,
   related,
   relatedCards,
@@ -18,8 +18,6 @@ import { answerHelp, noPartnersText, relationHelp, relationTabs } from "./relati
 import { setQuery, state } from "./state";
 
 /* The related cards in the card dialog. What somebody chose here stays chosen for the next card. */
-
-const elementOrder = ["Air", "Earth", "Fire", "Water"];
 
 const chosen = {
   relation: offeredRelations[0],
@@ -53,7 +51,7 @@ function createContent(card: Card, repaint: Repaint, openRelated: (name: string)
   const shown = all.filter(([name]) => isShown(name)).sort(([, a], [, b]) => b.score - a.score);
 
   const mix = elementMix(card);
-  const elements = createElementTabs(card, shown, mix, repaint);
+  const elementTabs = createElementTabs(card, shown, mix, repaint);
   const inElement = chosen.element ? shown.filter(hasElement(chosen.element)) : shown;
   const fromOtherElement = !!mix && !!chosen.element && !card.elements.includes(chosen.element);
   if (fromOtherElement) inElement.sort(([, a], [, b]) => b.rate! - a.rate!);
@@ -66,17 +64,16 @@ function createContent(card: Card, repaint: Repaint, openRelated: (name: string)
       chosen.ownedOnly && "owned>0",
     ];
     tabs.append(
-      button(`Show all ${inElement.length} in results`, () => {
-        closeCard();
-        setQuery(query.filter(Boolean).join(" "));
-      }),
+      button(`Show all ${inElement.length} in results`, () =>
+        setQuery(query.filter(Boolean).join(" ")),
+      ),
     );
   }
   return [
     tabs,
     create("small", introduction(card, fromOtherElement, shown.length > 0)),
     ...(ways.childElementCount ? [ways] : []),
-    ...(elements.childElementCount ? [elements] : []),
+    ...(elementTabs.childElementCount ? [elementTabs] : []),
     shown.length
       ? createStrip(inElement.slice(0, 10), openRelated)
       : create("p", nothingFoundText(card, all.length)),
@@ -116,7 +113,7 @@ function createRelationTabs(repaint: Repaint) {
     setPressed(tab, field === chosen.relation);
     tabs.append(tab);
   }
-  if (hasCollection) {
+  if (knowsOwned) {
     const check = create("input");
     check.type = "checkbox";
     check.checked = chosen.ownedOnly;
@@ -177,7 +174,7 @@ function createElementTabs(
   repaint: Repaint,
 ) {
   const tabs = create("div", null, "actions tabs elements");
-  const possible = mix ? elementOrder : [...elementOrder, "None"];
+  const possible = mix ? elements : [...elements, "None"];
   const offered =
     chosen.relation === "with" && !mix
       ? []
@@ -192,7 +189,7 @@ function createElementTabs(
   for (const element of ["", ...offered]) {
     const name = element === "None" ? "No element" : element;
     const share = mix
-      ? `${mix[elementOrder.indexOf(element)]}%`
+      ? `${mix[elements.indexOf(element)]}%`
       : shown.filter(hasElement(element)).length;
     const tab = button(element ? `${name} ${share}` : "All", () => {
       chosen.element = element;

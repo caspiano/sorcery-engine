@@ -19,18 +19,18 @@
             </div>
             <div id="axes">
               <label
-                >x
-                <select id="profileX" aria-label="Field across"></select
+                ><span>x</span
+                ><select id="profileX" aria-label="Field across"></select
               ></label>
               <label
-                >y
-                <select id="profileY" aria-label="Field up"></select
+                ><span>y</span
+                ><select id="profileY" aria-label="Field up"></select
               ></label>
             </div>
           </div>
-          <label class="by">
-            Filter by
-            <select id="facet" data-searchable aria-label="Filter by"></select>
+          <label class="by"
+            ><span>Filter by</span
+            ><select id="facet" data-searchable aria-label="Filter by"></select>
           </label>
           <small id="fieldHelp"></small>
           <input id="valueSearch" type="search" aria-label="Find filter values" />
@@ -116,7 +116,7 @@
                   <select id="sort">
                     <option value="match" hidden>Best match</option>
                     <option value="together" hidden>Players together ↓</option>
-                    <option value="fit" hidden>Links to the deck ↓</option>
+                    <option value="fit" hidden>Synergy ↓</option>
                     <option value="name">Name</option>
                     <option value="cost">Cost ↑</option>
                     <option value="power">Power ↓</option>
@@ -187,9 +187,9 @@
             <small>Find</small>
             <button
               id="deckFit"
-              title="Cards that bring an idea your deck uses, such as Ward, or use one it brings. Mana and strength are not considered."
+              title="Cards that bring what your deck uses, or use what it brings, and that your sites can cast"
             >
-              Linked cards
+              Synergies
             </button>
             <button id="deckPartners">Played with</button>
             <button id="deckCounters">Counters</button>

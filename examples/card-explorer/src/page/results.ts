@@ -1,3 +1,4 @@
+import { valuesOf } from "../data/values";
 import { closestNames, fold } from "../data/names";
 import type { Row } from "../data/types";
 import { UnknownFieldError } from "../search/compile";
@@ -5,20 +6,12 @@ import { splitQuery, togglePart } from "../search/query-text";
 import { quote } from "../search/syntax";
 import { createResult } from "./card-view";
 import { countEffects, createEffect, groupByEffect } from "./effects";
-import { findCard, foldedNames } from "./catalogue";
+import { findCard, foldedNames, knowsOwned } from "./catalogue";
 import { button, byId, countButton, create, plural, createFold, fill } from "./dom";
 import { valueName } from "./field-names";
 import { fitScore } from "./picks";
 import { setSelect } from "./select-menu";
-import {
-  narrowBy,
-  rowsMatching,
-  searchBox,
-  setQuery,
-  showsAbilities,
-  state,
-  valuesOf,
-} from "./state";
+import { narrowBy, rowsMatching, searchBox, setQuery, showsAbilities, state } from "./state";
 
 const list = byId("rows");
 const sortMenu = byId<HTMLSelectElement>("sort");
@@ -31,6 +24,7 @@ export function setUpResults() {
     list.style.setProperty("--controls", `${controls.offsetHeight}px`),
   ).observe(controls);
   byId("export").onclick = saveAsJson;
+  sortMenu.querySelector<HTMLOptionElement>("[value=owned]")!.hidden = !knowsOwned;
 }
 
 /** Sorts the rows in place by the chosen order. Rows without a value go last. */
@@ -156,7 +150,7 @@ export function renderError(error: unknown) {
   box.textContent = error ? (error as Error).message : "";
   if (!(error instanceof UnknownFieldError) || !error.suggestion) return;
   const { field, suggestion } = error;
-  const typedField = new RegExp(field + "(?=\\s*[:=<>])", "i");
+  const typedField = new RegExp(field.replace(/\W/g, "\\$&") + "(?=\\s*[:=<>])", "i");
   const fix = button(suggestion, () => setQuery(searchBox.value.replace(typedField, suggestion)));
   box.replaceChildren(`Unknown field ${field}. Did you mean `, fix, "?");
 }

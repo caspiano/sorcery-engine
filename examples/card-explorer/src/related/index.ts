@@ -13,8 +13,6 @@ const dataFor: Record<string, keyof RelatedData | undefined> = {
   counters: "duels",
 };
 
-export type RelatedLookup = ReturnType<typeof createRelatedLookup>;
-
 /** Looks up the cards behind `interacts:`, `counters:`, `with:`, `similar:` and `purpose:`. */
 export function createRelatedLookup(data: RelatedData, rows: Row[]) {
   const idByName = new Map(data.names.map((name, id) => [fold(name), id]));
@@ -26,6 +24,7 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
   const sameJob = createSameJob(rows);
   const ideas = createIdeas(rows, popularity);
   const counters = createCounters({
+    names: data.names,
     rows,
     duels: data.duels ?? { lines: [], answers: {}, absent: [] },
     matchups: data.matchups?.rows ?? {},
@@ -158,7 +157,7 @@ export function createRelatedLookup(data: RelatedData, rows: Row[]) {
     /** Words worth suggesting for `interacts:`, with the number of these rows that each finds. */
     ideasIn: ideas.countIn,
     /** Which cards of a deck work together. */
-    synergies: createSynergies(data.names, ideas.ideasOf),
+    synergies: createSynergies(rows, ideas.ideasOf),
     /** Why a short list of answers can be the whole list. */
     limitOnAnswers: counters.limitOnAnswers,
     counterWays: counters.ways,

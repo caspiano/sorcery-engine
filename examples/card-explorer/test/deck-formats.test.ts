@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { fold } from "../src/data/names";
-import { deckAddress, readDeck } from "../src/search/deck-formats";
+import { deckAddress, readDeck } from "../src/deck/import";
 import { cards } from "./helpers";
 
 const byName = new Map(cards.map((card) => [fold(card.name), card]));
 const read = (text: string) => {
-  const { copies, collection, ...rest } = readDeck(text, (name) => byName.get(fold(name)));
-  const named = (part: typeof copies) =>
+  const { picks, collection, ...rest } = readDeck(text, (name) => byName.get(fold(name)));
+  const named = (part: typeof picks) =>
     Object.fromEntries([...part].map(([{ name }, n]) => [name, n]));
-  return { ...rest, copies: named(copies), collection: named(collection) };
+  return { ...rest, picks: named(picks), collection: named(collection) };
 };
 
-const copies = { Waveshaper: 1, Maelström: 2, Riptide: 3 };
-const expected = { copies, collection: { Drown: 4 }, unknown: [], skipped: 0 };
+const picks = { Waveshaper: 1, Maelström: 2, Riptide: 3 };
+const expected = { picks, collection: { Drown: 4 }, unknown: [], skipped: 0 };
 
 test("lists are read in the ways people write them", () => {
   const list = "Avatar (1)\nWaveshaper\n\nSites (2)\n- 2x Maelstrom\n[Spellbook]\nRiptide x3\n";
   assert.deepEqual(read(list + "Sideboard:\n4 Drown"), { name: "", ...expected });
   const maybe = read(list + "Maybeboard:\n4 Drown");
-  assert.deepEqual([maybe.copies, maybe.collection, maybe.skipped], [copies, {}, 4]);
-  assert.deepEqual(read("2 Riptide (Beta)\n1 Riptide [Foil]").copies, { Riptide: 3 });
+  assert.deepEqual([maybe.picks, maybe.collection, maybe.skipped], [picks, {}, 4]);
+  assert.deepEqual(read("2 Riptide (Beta)\n1 Riptide [Foil]").picks, { Riptide: 3 });
 });
 
 test("CSV needs a name and a quantity, in any order and among other columns", () => {
@@ -28,7 +28,7 @@ test("CSV needs a name and a quantity, in any order and among other columns", ()
     '\uFEFFQuantity,Zone,Name,Notes\r\n1,avatar,Waveshaper,\r\n2,atlas,"Maelström","a, ""b""\nc"\r\n' +
     "3,main,Riptide,\r\n4,side,Drown,\r\n";
   assert.deepEqual(read(csv), { name: "", ...expected });
-  assert.deepEqual(read("name\tcount\nRiptide\t3").copies, { Riptide: 3 });
+  assert.deepEqual(read("name\tcount\nRiptide\t3").picks, { Riptide: 3 });
   assert.deepEqual(read("name,quantity\nRiptide,lots").unknown, ["NaN Riptide"]);
 });
 

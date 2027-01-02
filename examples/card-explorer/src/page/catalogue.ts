@@ -10,9 +10,11 @@ import { byId } from "./dom";
 const data = JSON.parse(byId("data").textContent!) as PageData;
 
 export const { cards, related, meta } = data;
-export const hasCollection = !!meta.collection;
+export const knowsOwned = !!meta.collection;
 
-export const cardRows = cards.map(prepareCard);
+export const cardRows = cards
+  .map(prepareCard)
+  .sort((a, b) => a.card.name.localeCompare(b.card.name));
 export const abilityRows = cardRows.flatMap(abilityRowsOf);
 
 const rowsByName = new Map(cardRows.map((row) => [row.card.name, row]));

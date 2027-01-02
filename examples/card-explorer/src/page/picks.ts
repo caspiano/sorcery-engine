@@ -1,17 +1,15 @@
-import { capitalise } from "../data/names";
-import type { Card } from "../data/types";
-import type { Synergy } from "../related/synergies";
-import { cardOf, hasCard, relatedCards } from "./catalogue";
+import type { Card, Row } from "../data/types";
+import type { DeckIdeas } from "../related/synergies";
+import { type Copies, type DeckCards, type Pile, type Zone, zonesOf } from "../deck/zones";
+import { abilityRows, cardOf, cardRows, hasCard, relatedCards, rowOf } from "./catalogue";
 import { button, create } from "./dom";
 import { state } from "./state";
 
 /* The cards of the deck, and what the results show about them. Kept in this browser only. */
 
-/** The deck itself, or the Collection beside it. */
-type Part = "picks" | "collection";
 const storageKeys = { picks: "card-explorer-deck", collection: "card-explorer-collection" };
 /** The ideas in the deck, for telling which other cards fit. */
-let deckIdeas: Synergy[] = [];
+let deckIdeas: DeckIdeas = { ideas: [] };
 
 let change = (_note: string) => {};
 /** Called after the deck changed, with a note for the reader. */
@@ -32,13 +30,16 @@ export function setUpPicks() {
   restore();
 }
 
-function readStorage(key: string): Map<string, number> {
+function readStorage(key: string): Copies {
   try {
     const stored: Record<string, unknown> = JSON.parse(localStorage.getItem(key) ?? "{}");
     return new Map(
       Object.entries(stored).filter(
         (entry): entry is [string, number] =>
-          hasCard(entry[0]) && Number.isInteger(entry[1]) && Number(entry[1]) > 0,
+          hasCard(entry[0]) &&
+          !cardOf(entry[0]).token &&
+          Number.isInteger(entry[1]) &&
+          Number(entry[1]) > 0,
       ),
     );
   } catch {
@@ -46,14 +47,12 @@ function readStorage(key: string): Map<string, number> {
   }
 }
 
-export type DeckCards = Pick<typeof state, Part>;
-
-/** Changes the parts of the deck that are given. */
+/** Changes the piles that are given. */
 export function setPicks(cards: Partial<DeckCards>, note = "") {
   Object.assign(state, cards);
   try {
-    for (const part of ["collection", "picks"] as const) {
-      localStorage.setItem(storageKeys[part], JSON.stringify(Object.fromEntries(state[part])));
+    for (const pile of ["collection", "picks"] as const) {
+      localStorage.setItem(storageKeys[pile], JSON.stringify(Object.fromEntries(state[pile])));
     }
   } catch {
     note = "This browser is not saving the deck";
@@ -62,7 +61,12 @@ export function setPicks(cards: Partial<DeckCards>, note = "") {
 }
 
 function announce(note: string) {
-  deckIdeas = relatedCards.synergies.gather([...state.picks.keys()]);
+  // The search tests these two like any other field.
+  for (const { card, fields } of [...cardRows, ...abilityRows]) {
+    fields.picked = state.picks.get(card.name) ?? 0;
+    fields.in = fields.picked ? ["deck"] : [];
+  }
+  deckIdeas = relatedCards.synergies.gather(state.picks);
   change(note);
   for (const stepper of document.querySelectorAll<HTMLElement>("[data-pick]")) {
     updateStepper(stepper);
@@ -70,37 +74,61 @@ function announce(note: string) {
   for (const fit of document.querySelectorAll<HTMLElement>("[data-fit]")) updateFitNote(fit);
 }
 
+// Cards
+
+export interface PickedCard {
+  row: Row;
+  card: Card;
+  count: number;
+}
+
+const cardsOf = (pile: Pile): PickedCard[] =>
+  [...state[pile]].map(([name, count]) => ({ row: rowOf(name), card: cardOf(name), count }));
+
+export const zonesInDeck = () => zonesOf(cardsOf("picks").map(({ card }) => card));
+export const cardsIn = ({ pile, holds }: Zone) => cardsOf(pile).filter(({ card }) => holds(card));
+export const countCopies = (cards: PickedCard[]) =>
+  cards.reduce((total, { count }) => total + count, 0);
+
+/** Copies that the deck and its Collection need beyond the ones somebody owns. */
+export const copiesMissing = () =>
+  [...new Set([...state.picks.keys(), ...state.collection.keys()])].reduce(
+    (sum, name) => sum + Math.max(0, copiesNeeded(name) - (cardOf(name).owned ?? Infinity)),
+    0,
+  );
+
 // Copies
 
-/** The − and + buttons beside a card. */
-export function createStepper(card: Card, part: Part = "picks") {
+/** The − and + buttons beside a card. A token is never in a deck. */
+export function createStepper(card: Card, pile: Pile = "picks") {
   const add = (copies: number) => () => {
-    const picks = new Map(state[part]);
+    const picks = new Map(state[pile]);
     const total = (picks.get(card.name) ?? 0) + copies;
     if (total > 0) picks.set(card.name, total);
     else picks.delete(card.name);
-    setPicks({ [part]: picks });
+    setPicks({ [pile]: picks });
   };
-  const where = part === "picks" ? "deck" : "Collection";
+  const where = pile === "picks" ? "deck" : "Collection";
   const less = button("−", add(-1));
   less.setAttribute("aria-label", `Remove ${card.name} from the ${where}`);
   const more = button("+", add(1));
   more.setAttribute("aria-label", `Add ${card.name} to the ${where}`);
   const stepper = create("span", null, "step");
+  stepper.hidden = card.token;
   stepper.dataset.pick = card.name;
-  stepper.dataset.part = part;
+  stepper.dataset.pile = pile;
   stepper.append(less, create("output"), more);
   updateStepper(stepper);
   return stepper;
 }
 
 /** Copies in the deck and the Collection together. */
-export const copiesNeeded = (name: string) =>
+const copiesNeeded = (name: string) =>
   (state.picks.get(name) ?? 0) + (state.collection.get(name) ?? 0);
 
 function updateStepper(stepper: HTMLElement) {
   const name = stepper.dataset.pick!;
-  const copies = state[stepper.dataset.part as Part].get(name) ?? 0;
+  const copies = state[stepper.dataset.pile as Pile].get(name) ?? 0;
   const { owned } = cardOf(name);
   const tooMany = copies > 0 && owned != null && copiesNeeded(name) > owned;
   stepper.dataset.n = String(copies);
@@ -127,8 +155,8 @@ function updateFitNote(note: HTMLElement) {
   const { shared } = relatedCards.synergies.fit(note.dataset.fit!, deckIdeas);
   const links = shared.map(({ idea, from, to }) =>
     from.length
-      ? { text: `Uses ${capitalise(idea)} from`, cards: from }
-      : { text: `Brings ${capitalise(idea)} for`, cards: to },
+      ? { text: `Uses ${idea} from`, cards: from }
+      : { text: `Brings ${idea} for`, cards: to },
   );
   note.hidden = !links.length;
   note.textContent = links

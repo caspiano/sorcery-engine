@@ -1,3 +1,4 @@
+import type { Pile } from "../deck/zones";
 import { create } from "./dom";
 
 /* Ticks for the cards that are already packed. Kept in this browser, like the deck. */
@@ -27,14 +28,15 @@ export function clearPacked() {
   savePacked();
 }
 
-/** A card in one part of the deck, and its copies there. */
+/** A card in one pile, and its copies there. Zero stands for "a few", as for tokens. */
 export interface ToPack {
   name: string;
   count: number;
-  isInCollection: boolean;
+  pile: Pile | "extras";
 }
 
-const keyOf = ({ name, isInCollection }: ToPack) => (isInCollection ? `Collection: ${name}` : name);
+/** The deck itself goes by plain names, as it did before there were other piles. */
+const keyOf = ({ name, pile }: ToPack) => (pile === "picks" ? name : `${pile}: ${name}`);
 const isPacked = (item: ToPack) => packed.get(keyOf(item)) === item.count;
 
 export const packedCopies = (items: ToPack[]) =>
@@ -52,6 +54,6 @@ export function createPackLine(item: ToPack, onChange: () => void) {
     onChange();
   };
   const line = create("label", null, "pack");
-  line.append(check, create("b", item.count), create("span", item.name));
+  line.append(check, create("b", item.count || null), create("span", item.name));
   return line;
 }

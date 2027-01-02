@@ -1,3 +1,4 @@
+import { valuesOf } from "../data/values";
 import { comparisons, effectFields, fieldNamed, numericFields } from "../data/fields";
 import { fold } from "../data/names";
 import type { Row } from "../data/types";
@@ -34,7 +35,6 @@ import {
   showAlternatives,
   showsAbilities,
   state,
-  valuesOf,
 } from "./state";
 
 /* The sidebar, the chips above the results and the quick filters. */

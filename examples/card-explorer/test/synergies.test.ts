@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { checkSearch, lookup } from "./helpers";
+import { checkSearch, lookup, rows } from "./helpers";
 
 const { within, missing, fit, gather } = lookup.synergies;
 
@@ -41,8 +41,34 @@ test("an idea that no card in the deck brings is reported", () => {
 });
 
 test("other cards fit by the other side of an idea", () => {
-  const deck = gather(["Bane of Aventis", "Abyssal Assault"]);
+  const deck = gather(
+    new Map([
+      ["Bane of Aventis", 1],
+      ["Abyssal Assault", 1],
+    ]),
+  );
   assert.deepEqual(fit("Bless", deck).shared[0].to, ["Bane of Aventis"]);
   assert(fit("Lacuna Entity", deck).shared.some(({ idea }) => idea === "Monster"));
   assert.equal(fit("Riptide", deck).score, 0);
+});
+
+test("sites change which cards fit", () => {
+  const streams = gather(new Map([["Stream", 4]]));
+  const valleys = gather(new Map([["Valley", 4]]));
+  const score = (name: string, deck = streams) => fit(name, deck).score;
+  // Submerge needs water. Drown only needs to be cast.
+  assert.deepEqual(fit("Coy Nixie", streams).shared[0].from, ["Stream"]);
+  assert(score("Coy Nixie") > score("Drown") && score("Drown") > 0, String(score("Drown")));
+  assert(score("Coy Nixie") > score("Coy Nixie", valleys));
+  assert(score("Landslide", valleys) > score("Landslide"));
+  // Mixed sites cast a card of either element.
+  const both = gather(new Map(Object.entries({ Stream: 2, Valley: 2 })));
+  assert(score("Coy Nixie", both) > score("Coy Nixie", valleys));
+});
+
+test("a card's own heading is not a use of Genesis, whatever it needs", () => {
+  for (const { card } of rows.filter(({ card }) => /^(\([AEFW]\))+ [–—] Genesis/.test(card.text))) {
+    const ideas = missing([card.name]).concat(within([card.name, "Apprentice Wizard"]));
+    assert(!ideas.some(({ idea }) => idea === "Genesis"), card.name);
+  }
 });

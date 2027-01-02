@@ -2,6 +2,8 @@ import { fold } from "./names";
 
 const list = (names: string) => names.trim().split(/\s+/);
 
+export const elements = ["Air", "Earth", "Fire", "Water"];
+
 /** Fields of a card, an ability, and one engine term of an ability. */
 export const cardFields = list(`
   name text word type rarity cost power attack defense life element elements air earth fire water

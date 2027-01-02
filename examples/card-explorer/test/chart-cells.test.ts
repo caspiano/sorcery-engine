@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { fold } from "../src/data/names";
+import { createSpelling } from "../src/data/values";
 import {
   block,
   type Cells,
@@ -11,11 +11,7 @@ import {
 } from "../src/search/chart-cells";
 import { rows, search } from "./helpers";
 
-function spellingOf(field: string, value: string): string | undefined {
-  const values = rows.flatMap(({ fields }) => [fields[field]].flat());
-  const match = values.find((name) => name != null && fold(String(name)) === value);
-  return match == null ? undefined : String(match);
-}
+const spellingOf = createSpelling(rows);
 
 const axes = { x: "cost", y: "rarity" };
 const write = (groups: Cells[], rest = "", on = axes) => writeChartQuery({ groups, rest }, on);

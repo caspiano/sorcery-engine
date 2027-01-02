@@ -85,7 +85,7 @@ const fieldHelp: Record<string, string> = {
   name: "Card title",
   word: "Whole word in the rules",
   text: "Rules fragment or phrase",
-  owned: "Copies in your collection",
+  owned: "Copies you own",
   op: "Engine operation",
   effect: "Operation and arguments",
   read_at: "When a check happens",
@@ -360,7 +360,7 @@ function rowsAtCursor(rows: Row[], context: string, options: CompileOptions): Ro
   let scopes: Scope[] = [];
   const visit = compile(context + missingBrackets(context), {
     ...options,
-    hasCollection: true,
+    knowsOwned: true,
     collect: (scope) => scopes.push(scope),
   });
 

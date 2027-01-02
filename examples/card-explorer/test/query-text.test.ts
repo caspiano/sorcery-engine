@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { fold } from "../src/data/names";
+import { createSpelling } from "../src/data/values";
 import {
   findRelation,
   hasPart,
@@ -10,22 +10,13 @@ import {
   togglePart,
 } from "../src/search/query-text";
 import { quote } from "../src/search/syntax";
-import { hasCollection, rows, search } from "./helpers";
+import { knowsOwned, rows, search } from "./helpers";
 
-/** The catalogue's spelling of a value, as the page looks it up. */
-function spellingOf(field: string, value: string): string | undefined {
-  const isTermField = field === "scope" || field === "effect";
-  const offered = ["element", "type", "subtype", "keyword", "cost", "scope", "effect"];
-  if (hasCollection) offered.push("owned");
-  if (!offered.includes(field)) return undefined;
-  for (const { fields, abilities } of rows) {
-    const values = isTermField
-      ? abilities.flatMap(({ terms }) => terms.map((term) => term[field]))
-      : [fields[field]].flat();
-    const match = values.find((name) => name != null && fold(name) === value);
-    if (match !== undefined) return String(match);
-  }
-}
+const spelling = createSpelling(rows);
+const offered = ["element", "type", "subtype", "keyword", "cost", "scope", "effect"];
+if (knowsOwned) offered.push("owned");
+const spellingOf = (field: string, value: string) =>
+  offered.includes(field) ? spelling(field, value) : undefined;
 
 const read = (query: string) => readFilters(query, spellingOf);
 
@@ -42,9 +33,9 @@ test("typed filters come back with the catalogue's spelling", () => {
     element: { Water: "included" },
     type: { Minion: "included" },
     subtype: { Spirit: "excluded", Dragon: "excluded", Faerie: "included" },
-    ...(hasCollection ? { owned: { 0: "excluded" } } : {}),
+    ...(knowsOwned ? { owned: { 0: "excluded" } } : {}),
   });
-  if (hasCollection) assert.equal(read(query).text, "");
+  if (knowsOwned) assert.equal(read(query).text, "");
   assert.deepEqual(filtersIn("(type:Magic | type:Site) riptide"), {
     type: { Magic: "included", Site: "included" },
   });

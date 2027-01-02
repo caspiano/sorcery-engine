@@ -32,12 +32,16 @@ console.log(`${data.cards.length} cards written to ${options.out}`);
 async function collectData(): Promise<PageData> {
   const catalogue: Card[] = await Bun.file(`${engine}/cards/catalogue.json`).json();
   const art: Record<string, string> = await Bun.file(`${example}/art.json`).json();
-  const abilities = readAbilities();
+  const inventory = codegen<Inventory>("--inventory");
+  const abilities = readAbilities(inventory);
   const cards = catalogue.map((card) => {
     const own = abilities.get(card.name);
     if (!own) throw Error(`No abilities for ${card.name}`);
     return {
       ...card,
+      token: inventory[card.name].token,
+      disguise: inventory[card.name].disguise,
+      sitesInSpellbook: inventory[card.name].sites_in_spellbook,
       abilities: own,
       seen: [],
       hits: [],
@@ -46,16 +50,26 @@ async function collectData(): Promise<PageData> {
       ...extra.cards?.[card.name],
     };
   });
+  const names = cards.map((card) => card.name);
+  // The extra data names cards by their position in this list.
+  if (extra.related && extra.related.names?.join("\n") !== names.join("\n")) {
+    throw Error("The card names in the extra data are not those of cards/catalogue.json");
+  }
   const commit = run("git", "rev-parse", "--short=8", "HEAD").trim();
   return {
     cards,
-    related: { names: cards.map((card) => card.name), ...extra.related },
+    related: { ...extra.related, names },
     meta: { engine: commit, images: options.images, ...extra.meta },
   };
 }
 
 interface Inventory {
-  [card: string]: { instructions: { key: string; instruction: string }[] };
+  [card: string]: {
+    token: boolean;
+    disguise: string | null;
+    sites_in_spellbook: boolean;
+    instructions: { key: string; instruction: string }[];
+  };
 }
 
 interface Analysis {
@@ -69,9 +83,9 @@ interface Analysis {
 }
 
 /** Card name to its abilities, with their printed text. */
-function readAbilities(): Map<string, AnalysedAbility[]> {
+function readAbilities(inventory: Inventory): Map<string, AnalysedAbility[]> {
   const text = new Map<string, string>();
-  for (const [name, card] of Object.entries(codegen<Inventory>("--inventory"))) {
+  for (const [name, card] of Object.entries(inventory)) {
     for (const { key, instruction } of card.instructions) text.set(`${name}#${key}`, instruction);
   }
   const abilities = new Map<string, AnalysedAbility[]>();

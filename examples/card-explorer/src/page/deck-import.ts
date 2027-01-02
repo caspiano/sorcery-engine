@@ -1,7 +1,8 @@
-import { deckAddress, readDeck } from "../search/deck-formats";
+import { deckAddress, readDeck } from "../deck/import";
+import type { Card } from "../data/types";
 import { findCard } from "./catalogue";
 import { byId } from "./dom";
-import type { DeckCards } from "./picks";
+import type { Copies, DeckCards } from "../deck/zones";
 import { state } from "./state";
 
 /* Brings in a deck from a link, a file or pasted text. */
@@ -14,9 +15,8 @@ type ChangeDeck = (cards: DeckCards, note: string) => void;
 
 export function setUpImport(change: ChangeDeck) {
   const [replace, add] = actions;
-  replace.onclick = () => importDeck({ picks: new Map(), collection: new Map() }, change);
-  add.onclick = () =>
-    importDeck({ picks: new Map(state.picks), collection: new Map(state.collection) }, change);
+  replace.onclick = () => importDeck(change, { keepsCards: false });
+  add.onclick = () => importDeck(change, { keepsCards: true });
   byId("deckImport").onclick = () => showImport(byId("import").hidden);
 
   const picker = byId<HTMLInputElement>("importPicker");
@@ -60,22 +60,28 @@ async function readFile(file: File | undefined) {
   note.textContent = file.name;
 }
 
-async function importDeck(cards: DeckCards, change: ChangeDeck) {
+async function importDeck(change: ChangeDeck, { keepsCards }: { keepsCards: boolean }) {
   for (const button of actions) button.disabled = true;
   try {
-    const { name, copies, collection, unknown, skipped } = readDeck(await readSource(), findCard);
+    const found = readDeck(await readSource(), findCard);
+    const { name, unknown, skipped } = found;
+    // A link takes a moment, and the deck can change meanwhile.
+    const cards: DeckCards = {
+      picks: new Map(keepsCards ? state.picks : []),
+      collection: new Map(keepsCards ? state.collection : []),
+    };
     let added = 0;
-    const addTo = (part: Map<string, number>, found: typeof copies) => {
+    const addTo = (pile: Copies, found: Map<Card, number>) => {
       for (const [card, count] of found) {
-        part.set(card.name, (part.get(card.name) ?? 0) + count);
+        pile.set(card.name, (pile.get(card.name) ?? 0) + count);
         added += count;
       }
     };
-    addTo(cards.picks, copies);
-    addTo(cards.collection, collection);
+    addTo(cards.picks, found.picks);
+    addTo(cards.collection, found.collection);
     const missing = unknown.length && `Not found: ${unknown.join(", ")}`;
     if (!added) throw new Error(missing || "There are no cards in this.");
-    const outside = skipped && `${skipped} maybe cards left out`;
+    const outside = skipped && `${skipped} tokens or maybe cards left out`;
     // Lines without a card stay in the box, to be corrected.
     box.value = unknown.join("\n");
     change(cards, [name, `${added} added`, outside, missing].filter(Boolean).join(" · "));

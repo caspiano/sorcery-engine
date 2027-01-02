@@ -1,42 +1,37 @@
 import type { Card } from "../data/types";
-import { deckParts } from "../search/decklist";
-import { cardOf } from "./catalogue";
+import { elements } from "../data/fields";
 import { create } from "./dom";
-import { state } from "./state";
+import { cardsIn, type PickedCard, zonesInDeck } from "./picks";
 
 /*
- * The whole deck on one line: a mark for each of its 101 cards, in the colours of their elements.
+ * The whole deck at a glance: a mark for each of its 101 cards, in the colours of their elements.
  * Empty marks are cards still to choose.
  */
 
-const elements = ["air", "earth", "fire", "water"];
-const elementsOf = (card: Card) => elements.filter((element) => card.thresholds[element]);
+const elementsOf = (card: Card) =>
+  elements.map((element) => element.toLowerCase()).filter((element) => card.thresholds[element]);
 
 export function renderStrip(target: HTMLElement) {
-  const main = cardsIn(state.picks);
-  const parts = [
-    ...deckParts.map(({ title, size, holds }) => ({ title, size, cards: main.filter(holds) })),
-    { title: "Collection", size: 10, cards: cardsIn(state.collection) },
-  ];
+  const zones = zonesInDeck().map((zone) => ({ ...zone, cards: inOrder(cardsIn(zone)) }));
   target.replaceChildren(
-    ...parts.map(({ size, cards }) => {
+    ...zones.map(({ title, size, cards }) => {
       const length = Math.max(size, cards.length);
       const part = create("span");
-      part.style.flexGrow = String(length);
+      part.dataset.zone = title;
+      part.style.setProperty("--cards", String(length));
       part.append(...Array.from({ length }, (_, index) => createMark(cards[index])));
       return part;
     }),
   );
-  const counts = parts.map(({ title, size, cards }) => `${title} ${cards.length} of ${size}`);
+  const counts = zones.map(({ title, size, cards }) => `${title} ${cards.length} of ${size}`);
   target.title = counts.join(" · ");
   target.setAttribute("aria-label", counts.join(", "));
 }
 
 /** One entry for each copy, by element and then by cost. */
-function cardsIn(copies: Map<string, number>): Card[] {
+function inOrder(cards: PickedCard[]): Card[] {
   const order = (card: Card) => elementsOf(card).join() || "none";
-  return [...copies]
-    .map(([name, count]) => ({ card: cardOf(name), count }))
+  return cards
     .sort(
       (a, b) =>
         order(a.card).localeCompare(order(b.card)) || (a.card.cost ?? 0) - (b.card.cost ?? 0),

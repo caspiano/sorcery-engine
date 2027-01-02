@@ -95,9 +95,6 @@
 #suggestions [aria-selected="true"] {
   background: var(--hover);
 }
-#suggestions [aria-selected="true"] {
-  box-shadow: inset 2px 0 var(--accent);
-}
 #suggestions small {
   text-align: right;
 }

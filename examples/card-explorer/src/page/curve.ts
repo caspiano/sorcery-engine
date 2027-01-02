@@ -1,4 +1,4 @@
-import { costCurve } from "../search/decklist";
+import { costCurve } from "../deck/export";
 import { create } from "./dom";
 
 /** Height in pixels of the longest bar. */

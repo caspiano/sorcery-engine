@@ -18,16 +18,45 @@
   min-height: 116px;
   overflow: auto;
 }
-.by {
-  flex-wrap: nowrap;
-  gap: 8px;
-  white-space: nowrap;
+/* The name of a menu stands inside it, so that all edges line up. */
+.by,
+#axes label {
+  position: relative;
+  display: flex;
+  min-width: 0;
 }
-.by .select {
+:is(.by, #axes label) > span:first-child {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  z-index: 1;
+  translate: 0 -50%;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+:is(.by, #axes label) .select {
   flex: 1;
+  min-width: 0;
 }
-.hint {
-  font-size: 11px;
+:is(.by, #axes) .select-button,
+#valueSearch {
+  min-height: 30px;
+  border-color: var(--line);
+  font-size: 12px;
+}
+#axes .select-button {
+  padding: 2px 6px 2px 23px;
+}
+.by .select-button {
+  padding: 2px 6px 2px 62px;
+}
+/* One box: the field, and below it a search in its values */
+.by {
+  margin-top: 8px;
+}
+.by + #fieldHelp:empty + #valueSearch {
+  margin-top: -9px;
 }
 #fieldHelp:empty {
   display: none;
@@ -153,11 +182,12 @@
 #profile button {
   cursor: inherit;
 }
-#profile button.dragged {
-  outline: 2px solid var(--accent);
+.grid button.dragged {
+  outline: 1px solid var(--accent);
 }
 #profile.removing button.dragged {
-  opacity: 0.4;
+  opacity: 0.45;
+  outline: 0;
 }
 #profileFoot {
   display: flex;
@@ -188,22 +218,6 @@
   gap: 8px;
   margin: 2px 0 6px;
 }
-#axes label {
-  flex-wrap: nowrap;
-  min-width: 0;
-  color: var(--muted);
-}
-#axes .select {
-  flex: 1;
-  min-width: 0;
-}
-#axes .select-button {
-  gap: 4px;
-  min-height: 26px;
-  padding: 2px 6px;
-  font-size: 11px;
-}
-
 /* Bars, in the profile and the deck */
 .curve {
   display: flex;
@@ -233,13 +247,13 @@
   height: var(--h);
   background: var(--bar);
 }
-.curve button[aria-pressed="true"] {
+/* The bar itself is marked, not the column with its label. */
+.curve button:is(:hover, [aria-pressed="true"]) {
   background: none;
-  color: var(--accent);
+  color: var(--ink);
 }
-.curve button:hover i,
-.curve button[aria-pressed="true"] i {
-  background: var(--accent);
+.curve button:is(:hover, [aria-pressed="true"], .dragged) i {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .curve small {
   flex: 1 0 100%;
@@ -284,8 +298,9 @@
   #axes {
     margin: 0;
   }
-  #axes .select-button {
-    min-height: 32px;
+  :is(.by, #axes) .select-button,
+  #valueSearch {
+    min-height: 36px;
   }
   #quick button,
   #activeFilters button {

@@ -13,7 +13,11 @@ export interface Card {
   subtypes: string[];
   keywords: Record<string, unknown>;
   sets: string[];
-  token?: boolean;
+  token: boolean;
+  /** The basic site that a trap is played as. */
+  disguise: string | null;
+  /** An Avatar without an Atlas. */
+  sitesInSpellbook: boolean;
   /** Image file name. Tokens have none. */
   art?: string;
   abilities: AnalysedAbility[];
