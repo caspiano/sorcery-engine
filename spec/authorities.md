@@ -315,6 +315,31 @@ new cemetery occurrence stays there. See
 `cemetery_summon_runs_genesis_before_returning_the_same_source`. This
 application is derived from the general rule.
 
+## Abilities of Avatars on another unit
+
+Reviewed 2 January 2027. Vivien the Enchantress "has the other printed
+abilities of all Avatars and Spellcasters in the realm". The Codex settles how
+to read them. Under Abilities that Reference the Card's Own Name, a name in the
+text becomes the name of the unit that has the ability. Under "You", the word
+means the player, or their Avatar where "player" makes no sense. We apply both
+to every unit with a borrowed ability.
+
+| Ability | Reading on Vivien |
+| --- | --- |
+| Witch, Persecutor, Pathfinder, Archimago, Lavamancer, Realm-Eater, Bladedancer | Vivien acts, and pays any tap herself. Distances count from her. |
+| Geomancer | Vivien replaces a Rubble adjacent to herself. Rubble for an earth site goes "adjacent to you", next to her controller's Avatar. |
+| Avatar of Water, Waveshaper | Vivien taps. "Your body of water" is the one that her controller's Avatar occupies (FAQ), and the Avatar teleports. |
+| Avatar of Air | Her controller's Avatar has to occupy the air site. |
+| Imposter | "Mask yourself" puts the mask on her controller's Avatar. |
+| Dragonlord | Nothing. The Dragon is set aside before setup, and the Imposter FAQ gives a later Dragonlord none. |
+
+The readings for Imposter and Avatar of Air are interpretations. No FAQ
+covers them. Avatar of Earth ("You have +1 power for each nearby earth site")
+is open: the engine still gives the power to Vivien, not to the Avatar.
+
+An ability that says "once on your turn" has one use for each unit and each
+card that gives it. See `tests/borrowed_actions.rs`.
+
 ## Citation policy
 
 For each new rule claim record the edition, printed page, heading and
