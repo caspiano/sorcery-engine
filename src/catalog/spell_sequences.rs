@@ -124,6 +124,9 @@ pub(crate) struct Effects {
     /// Genesis runs waiting for a nested one to end.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     parked: Vec<Run>,
+    /// `step` holds the newest run.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    stepping: bool,
 }
 
 impl Effects {
@@ -131,6 +134,7 @@ impl Effects {
         prompt: None,
         run: None,
         parked: Vec::new(),
+        stepping: false,
     };
 }
 
@@ -537,6 +541,7 @@ pub(crate) fn ready(state: &GameState) -> bool {
         && crate::ecs::interrupt::Window::pending(state).is_none()
         // What a move set off comes before the next instruction.
         && !crate::movement::pursuit::ordering_arrivals(state)
+        && !state.waits_for_newer(crate::storyline::Flow::Sequence)
         && state.spell_sequences.run.as_ref().is_some_and(|run| !run.moving && !run.fighting)
 }
 
@@ -549,6 +554,13 @@ fn park(state: &mut GameState, run: Run) {
         }
         None => state.spell_sequences.run = Some(run),
     }
+}
+
+/// How many runs are open, one inside another.
+pub(crate) fn depth(state: &GameState) -> usize {
+    state.spell_sequences.as_ref().map_or(0, |effects| {
+        effects.parked.len() + usize::from(effects.run.is_some()) + usize::from(effects.stepping)
+    })
 }
 
 /// Whether a site Genesis of this module is still resolving.
@@ -564,7 +576,10 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
 ) {
     while ready(state) {
         let Some(mut run) = state.spell_sequences.run.take() else { return };
-        match step::<TRACE, R>(state, &mut run, registry, trace) {
+        state.spell_sequences.stepping = true;
+        let flow = step::<TRACE, R>(state, &mut run, registry, trace);
+        state.spell_sequences.stepping = false;
+        match flow {
             Flow::Again => park(state, run),
             Flow::Done => {
                 run.stage = FINISHING;

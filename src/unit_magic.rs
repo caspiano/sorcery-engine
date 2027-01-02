@@ -15,6 +15,7 @@ use crate::grid::{Loc, Region};
 use crate::movement::{MovePath, Walk, steps_from};
 use crate::engine::MovementTarget;
 use crate::state::{Artifact, GameState, PerUnit, Phase, PlayerId, Unit};
+use crate::storyline::Flow;
 
 mod recipient;
 pub(crate) use recipient::Recipient;
@@ -207,14 +208,13 @@ impl FinalZone {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Resolving {
     zone: FinalZone,
-    /// The choice that was already open when the spell began, if another effect cast it.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    during: Option<crate::ecs::interrupt::Window>,
+    /// What the spell sets off comes before it goes away. Another effect can have cast it.
+    place: crate::storyline::Place,
 }
 
 impl Resolving {
     pub(crate) fn begin(state: &GameState, zone: FinalZone) -> Self {
-        Self { zone, during: crate::ecs::interrupt::Window::pending(state) }
+        Self { zone, place: crate::storyline::Place::now(state) }
     }
 
     /// Hand the spell to a continuation that puts it away itself.
@@ -224,28 +224,11 @@ impl Resolving {
     pub(crate) fn end(self, state: &mut GameState) {
         if state.death_flow.is_some() {
             self.zone.after_deaths(state);
-        } else if self.waits(state) {
-            state.spell_prompts.resolving.push(self);
+        } else if state.phase != Phase::Over && self.place.interrupted(state) {
+            state.storyline.wait(self.place, crate::storyline::Waiting::Spell(self.zone));
         } else {
             self.zone.transfer(state);
         }
-    }
-
-    fn waits(self, state: &GameState) -> bool {
-        let open = crate::ecs::interrupt::Window::pending(state);
-        state.death_flow.is_some() || open.is_some() && open != self.during
-            || crate::random::pending(state).is_some()
-    }
-}
-
-/// End the spells whose own choices have all been made.
-pub(crate) fn finish_resolving(state: &mut GameState) {
-    while let Some(spell) = state.spell_prompts.resolving.pop() {
-        if state.phase != Phase::Over && spell.waits(state) {
-            state.spell_prompts.resolving.push(spell);
-            return;
-        }
-        spell.zone.transfer(state);
     }
 }
 
@@ -388,7 +371,7 @@ impl SecondWind {
             return;
         };
         if state.phase != Phase::Over
-            && (pending.chooser().is_some() || state.has_pending_response())
+            && (pending.chooser().is_some() || state.interrupts(Flow::SecondWind))
         {
             return;
         }
@@ -403,7 +386,7 @@ impl SecondWind {
                 .walk = waiting.then_some(walk);
         }
         let pending = state.second_wind.as_ref().expect("pending Second Wind");
-        if state.phase == Phase::Over || (pending.walk.is_none() && !state.has_pending_response()) {
+        if state.phase == Phase::Over || (pending.walk.is_none() && !state.interrupts(Flow::SecondWind)) {
             state
                 .second_wind
                 .take()

@@ -233,7 +233,7 @@ fn rubble_follow_up_preserves_offer_order_and_expires_on_commit() {
     let state = &mut game.state;
     state.sites.fill(None);
     let avatar = state.players[0].avatar_unit_id;
-    state.site_follow_up = Some(crate::sites::play::SiteFollowUp::ChooseRubble { avatar });
+    state.finish_later(crate::storyline::Waiting::Site(crate::sites::play::SiteFollowUp::ChooseRubble { avatar }));
     let offers = state.actions(Player::P0);
     assert!(offers.len() > 1);
     let request = game.decision(viewer).unwrap();
@@ -244,7 +244,7 @@ fn rubble_follow_up_preserves_offer_order_and_expires_on_commit() {
     let Action::ChooseSquare { sq: Some(sq) } = offers[1] else { panic!("expected Rubble") };
     game.submit(viewer, &request, Choice::Visible(1)).unwrap();
     assert!(game.state.sites[usize::from(sq)].unwrap().is_rubble);
-    assert!(game.state.site_follow_up.is_none());
+    assert!(game.state.storyline.is_empty());
     assert_eq!(game.submit(viewer, &request, Choice::Visible(0)), Err(SubmitError::Stale));
 }
 

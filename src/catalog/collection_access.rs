@@ -314,10 +314,6 @@ impl AccessPayload for CollectionPrompt {
     }
 }
 
-pub(crate) fn prompt_pending(state: &GameState) -> bool {
-    state.collection_access.prompt.is_some()
-}
-
 fn open_prompt(state: &mut GameState, prompt: CollectionPrompt) {
     state.collection_access.prompt = Some(AccessPrompt::new(state, prompt));
 }

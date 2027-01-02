@@ -6,6 +6,7 @@ use crate::engine::{Action, PromptReply};
 use crate::grid::{adjacent_area, bit};
 use crate::sites::play::{finish_site_play, resolve_trap, trap_choices, trap_cost};
 use crate::state::{GameState, Phase, PlayerId, Site};
+use crate::storyline::Flow;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -179,7 +180,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     if state.phase == Phase::Over
-        || (state.death_flow.is_none() && Window::pending(state).is_none())
+        || (state.death_flow.is_none() && Window::pending(state).is_none() && !state.waits_for_newer(Flow::Trap))
     {
         state.trap_reactivation = None;
         finish_site_play::<TRACE, R>(state, registry, trace);

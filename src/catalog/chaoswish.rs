@@ -174,6 +174,7 @@ pub(crate) fn resume(state: &mut GameState) {
         || state.terraform.is_some()
         || state.trap_reactivation.is_some()
         || Window::pending(state).is_some()
+        || state.waits_for_newer(crate::storyline::Flow::Chaoswish)
     {
         return;
     }

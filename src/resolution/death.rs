@@ -329,6 +329,11 @@ pub(crate) fn executing_wave(state: &GameState) -> bool {
     state.executing_death_wave.is_some()
 }
 
+/// The death wave whose callback is running.
+pub(crate) fn executing_wave_id(state: &GameState) -> Option<crate::ecs::frame::FrameId> {
+    state.executing_death_wave.as_ref().map(|active| active.wave)
+}
+
 pub(crate) fn local_caller_pending(state: &GameState) -> bool {
     state.executing_death_wave.as_ref().is_some_and(|active| !active.callers.is_empty())
 }

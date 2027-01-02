@@ -697,6 +697,10 @@ fn finish_choice<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
+pub(crate) fn holds_entry(state: &GameState) -> bool {
+    state.minion_turn_choices.entry.is_some()
+}
+
 pub(crate) fn defer_entry(state: &mut GameState, batch: EntryBatch, arrival: Option<Arrival>) {
     EntryBatch::append_parent(&mut state.minion_turn_choices.entry, Box::new((batch, arrival)));
 }

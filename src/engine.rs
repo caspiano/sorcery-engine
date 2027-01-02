@@ -14,7 +14,7 @@ use crate::effects::{
 use crate::generated_effects::CARD_IR;
 use crate::grid::{Loc, Region, bit, sq_of};
 use crate::movement::{MovePath, Walk, shortest_path, valid_path, walk};
-use crate::sites::play::{self as site_play, SiteFollowUp};
+use crate::sites::play as site_play;
 use crate::stackvec::StackVec;
 use crate::state::{GameFormat, GameState, Phase, PlayerId, Unit};
 
@@ -116,7 +116,7 @@ pub fn create_game_in_format(
         court_disables: smallvec::SmallVec::new(),
         cemetery_prompt: None,
         collection_prompt: None,
-        site_follow_up: None,
+        storyline: crate::storyline::Storyline::EMPTY,
         site_affinity_choice: None,
         site_genesis: None,
         stealth_genesis: None,
@@ -405,12 +405,12 @@ pub fn finish_action<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     crate::resting::settle(state);
-    crate::unit_magic::finish_resolving(state);
+    crate::storyline::resume::<TRACE, R>(state, registry, trace);
     if state.phase == Phase::Over || state.has_pending_response() {
         return;
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
-    crate::unit_magic::finish_resolving(state);
+    crate::storyline::resume::<TRACE, R>(state, registry, trace);
     // Include any Deathrites and their choices before a cast or activation
     // breaks Stealth. Losing the mark can itself end Infiltrate.
     if !state.has_pending_response() && state.phase != Phase::Over {
@@ -456,9 +456,9 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
             state.death_flow = Some(parent);
             return Err(error);
         }
+        crate::storyline::resume::<TRACE, R>(state, registry, trace);
         crate::catalog::rack::resume::<TRACE, R>(state, registry, trace);
         crate::catalog::chaoswish::resume(state);
-        crate::unit_magic::finish_resolving(state);
         parent.end_local_callback(state);
         parent.returned::<TRACE, R>(state, player, action, registry, trace);
         crate::casting::reactions::resume::<TRACE, R>(state, registry, trace);
@@ -484,6 +484,7 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
             return Err(ActionError::InvalidChoice("invalid turn interrupt response"));
         }
         apply_action_inner::<TRACE, R>(state, player, action, registry, trace)?;
+        crate::storyline::resume::<TRACE, R>(state, registry, trace);
         crate::catalog::rack::resume::<TRACE, R>(state, registry, trace);
         crate::casting::reactions::resume::<TRACE, R>(state, registry, trace);
         if turn_child {
@@ -630,10 +631,9 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     crate::casting::permanent::buried_magic::cancel(state);
     crate::catalog::chaoswish::cancel(state);
     crate::revelation::cancel(state);
-    state.site_follow_up = None;
     state.overflow_choice = None;
     state.spell_prompts.artifact_allocation = None;
-    crate::unit_magic::finish_resolving(state);
+    crate::storyline::cancel(state);
     if let Some(prompt) = state.spell_prompts.recipient.take() {
         prompt.payload().cancel(state);
     }
@@ -973,7 +973,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         | Action::ChooseDeck { .. } | Action::ChooseBottom { .. }) {
         return Err(ActionError::InvalidChoice("no start-of-turn choice pending"));
     }
-    if matches!(state.site_follow_up, Some(SiteFollowUp::ChooseRubble { .. })) {
+    if state.storyline.rubble_choice().is_some() {
         site_play::choose_rubble(state, player, action)?;
         check_state_based_with::<TRACE, R>(state, registry, trace);
         return Ok(());
@@ -2042,7 +2042,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
         _ if card.atlas_spell().is_some() && registry.on_cast(card).is_none() => {
             #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "OverflowSpell::cast");
-            site_play::OverflowSpell::cast::<TRACE, R>(state, ctx, zone, registry, trace);
+            site_play::OverflowChoice::cast::<TRACE, R>(state, ctx, zone, registry, trace);
             return;
         }
         Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, zone, magic.site_caster()),

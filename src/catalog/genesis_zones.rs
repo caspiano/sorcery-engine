@@ -2,8 +2,8 @@
 //!
 //! Three routines shared by the cards below:
 //! - Playing a site from an effect (`sites::placement`). A played site can open its own
-//!   site-Genesis prompts, so the minion's entry batch is parked on
-//!   `SiteFollowUp::TriggeredEntry` until `finish_site_play` has cleared them.
+//!   site-Genesis prompts, so the minion's entry batch waits on the storyline until they
+//!   have been answered.
 //! - Searching zones for a card and summoning it (`Prompt::Find`, `Prompt::Place`).
 //!   The summoned minion enters as a nested batch that resumes the summoner's
 //!   batch afterwards (`EntryBatch::then_resume`).
@@ -26,6 +26,7 @@ use crate::casting::minion::{effect_locations, for_each_location, nearby_effect_
 use crate::movement::MovePath;
 use crate::sites::placement::{Anchor, SitePlay, Spot};
 use crate::sites::play::SiteFollowUp;
+use crate::storyline::Waiting;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::summon::{Arrival, EntryBatch, MinionEntry};
 
@@ -83,13 +84,6 @@ pub(crate) enum Prompt {
     Sacrifice { player: PlayerId, source: u16, at: Loc, count: u8 },
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Parked {
-    entry: Entry,
-    saved: Option<SiteFollowUp>,
-}
-
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
@@ -98,10 +92,7 @@ pub(crate) struct Effects {
     /// The entry batch waiting on `prompt`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Entry>,
-    /// The entry batch waiting on the prompts of a site its Genesis played.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    parked: Option<Parked>,
-    /// A Genesis played a site and its batch has not parked yet.
+    /// A Genesis played a site and its batch does not wait for it yet.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     hold: bool,
     /// Frontier Settlers that have used their ability.
@@ -116,7 +107,6 @@ impl Effects {
     pub(crate) const EMPTY: Self = Self {
         prompt: None,
         entry: None,
-        parked: None,
         hold: false,
         settlers_spent: Vec::new(),
         angels: Vec::new(),
@@ -128,7 +118,6 @@ impl Effects {
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
             && self.entry.is_none()
-            && self.parked.is_none()
             && !self.hold
             && self.settlers_spent.is_empty()
             && self.angels.is_empty()
@@ -195,8 +184,12 @@ pub(crate) fn holds(state: &GameState) -> bool {
     state.genesis_zones.prompt.is_some() || state.genesis_zones.hold
 }
 
-/// Park a batch whose Genesis opened a prompt of this module, or played a site whose own prompts
-/// must clear before the batch continues.
+pub(crate) fn holds_entry(state: &GameState) -> bool {
+    state.genesis_zones.hold || state.genesis_zones.entry.is_some()
+}
+
+/// Hold a batch whose Genesis opened a prompt of this module, or played a site whose own prompts
+/// come before the rest of the batch.
 pub(crate) fn defer_entry<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     batch: EntryBatch,
@@ -209,11 +202,11 @@ pub(crate) fn defer_entry<const TRACE: bool, R: ScriptRegistry>(
         EntryBatch::append_parent(&mut state.genesis_zones.entry, entry);
         return;
     }
-    park::<TRACE, R>(state, Some(entry), registry, trace);
+    after_site::<TRACE, R>(state, Some(entry), registry, trace);
 }
 
 /// Wait for the site just played (and its Genesis prompts), then continue `entry`.
-fn park<const TRACE: bool, R: ScriptRegistry>(
+fn after_site<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     entry: Option<Entry>,
     registry: &R,
@@ -221,26 +214,9 @@ fn park<const TRACE: bool, R: ScriptRegistry>(
 ) {
     state.genesis_zones.hold = false;
     if let Some(entry) = entry {
-        debug_assert!(state.genesis_zones.parked.is_none());
-        let saved = state.site_follow_up.take();
-        state.genesis_zones.parked = Some(Parked { entry, saved });
-        state.site_follow_up = Some(SiteFollowUp::TriggeredEntry);
+        EntryBatch::wait(entry, state);
     }
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-}
-
-/// `finish_site_play` found no pending prompt: continue the parked entry.
-pub(crate) fn resume_parked<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    let Some(Parked { entry, saved }) = state.genesis_zones.parked.take() else { return };
-    state.site_follow_up = saved;
-    continue_entry::<TRACE, R>(state, Some(entry), registry, trace);
-    if state.site_follow_up.is_some() {
-        crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-    }
 }
 
 /// Continue after a Genesis step. A draw still in flight takes the entry as a follow-up so the
@@ -705,11 +681,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         _ => unreachable!("validated choice"),
     }
     if state.genesis_zones.prompt.is_some() {
-        state.genesis_zones.entry = entry;
+        if let Some(entry) = entry {
+            EntryBatch::append_parent(&mut state.genesis_zones.entry, entry);
+        }
     } else if let Some(id) = entered {
         enter_nested::<TRACE, R>(state, id, entry, registry, trace);
     } else if played {
-        park::<TRACE, R>(state, entry, registry, trace);
+        after_site::<TRACE, R>(state, entry, registry, trace);
     } else {
         continue_entry::<TRACE, R>(state, entry, registry, trace);
     }
@@ -720,9 +698,7 @@ pub(crate) fn cancel(state: &mut GameState) {
     let effects = &mut state.genesis_zones;
     effects.prompt = None;
     effects.hold = false;
-    let entry = effects.entry.take();
-    let parked = effects.parked.take();
-    for entry in entry.into_iter().chain(parked.map(|parked| parked.entry)) {
+    if let Some(entry) = effects.entry.take() {
         entry.0.finish_canceled(state);
     }
 }
@@ -881,7 +857,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state.genesis_zones.settlers_spent.push(source_id);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
     TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
-    state.site_follow_up = Some(SiteFollowUp::SettlersEntry { unit: source_id, sq: spot.sq });
+    state.finish_later(Waiting::Site(SiteFollowUp::SettlersEntry { unit: source_id, sq: spot.sq }));
     spot.play::<TRACE, R>(state, player, None, registry, trace);
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
     Ok(())

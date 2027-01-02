@@ -140,9 +140,6 @@ pub(crate) struct SpellPrompts {
     /// Where a push takes the corner of each larger unit, while the spell waits for the next choice.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) pushed: Vec<(u16, u8)>,
-    /// Spells that have taken effect and wait for the choices they opened.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(crate) resolving: Vec<crate::unit_magic::Resolving>,
 }
 
 impl GameState {
@@ -206,7 +203,7 @@ impl GameState {
     }
 
     fn choosing_vacant_site(&self) -> bool {
-        matches!(self.site_follow_up, Some(crate::sites::play::SiteFollowUp::ChooseRubble { .. }))
+        self.storyline.rubble_choice().is_some()
             && self.phase != crate::state::Phase::Over
             && self.end_triggers.is_none() && self.start_triggers.is_none()
             && self.death_flow.is_none() && Window::pending(self).is_none()

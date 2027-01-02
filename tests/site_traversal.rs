@@ -933,6 +933,38 @@ fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
     }
 }
 
+// "The new event temporarily interrupts any remaining events on the storyline. Once the new event has been resolved, the
+// story continues." (Codex, New Events Interrupt The Storyline) The spell's Boneyard summons Frost Elementals, and each has
+// a unit to choose. All of that is part of resolving the spell.
+#[test]
+fn landmass_resolves_once_everything_its_site_sets_off_has_finished() {
+    let registry = StaticScriptRegistry::build();
+    for elementals in 1..=2usize {
+        let mut state = landmass_realm();
+        state.players[0].hand = vec![card("Landmass"), card("Boneyard")];
+        for player in 0..elementals {
+            state.players[player].cemetery.push(card("Frost Elemental"));
+        }
+        cast_landmass(&mut state, &registry);
+        act(&mut state, &registry, 0, Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx: 0, sq: 3 }) });
+        let mut targets = 0;
+        loop {
+            let player = state.action_player();
+            let offers = expand_actions_with(&state, player, &registry);
+            let resolved = state.players[0].cemetery.contains(&card("Landmass"));
+            assert_eq!(resolved, offers.contains(&Action::EndTurn), "{elementals} summoned, {targets} targets chosen: {offers:?}");
+            if resolved {
+                break;
+            }
+            let summon = offers.iter().find(|offer| matches!(offer, Action::ChoosePlacement { placement: Some(_) }));
+            targets += usize::from(summon.is_none());
+            act(&mut state, &registry, player, *summon.unwrap_or(&offers[0]));
+        }
+        assert_eq!(targets, elementals);
+        assert_eq!(state.units.iter().filter(|unit| unit.card == card("Frost Elemental")).count(), elementals);
+    }
+}
+
 // The Avatar has usually tapped for a site before the spell is cast. Pathfinder plays from the atlas only with its own ability.
 #[test]
 fn landmass_offers_a_rift_whatever_the_avatar_is_doing() {

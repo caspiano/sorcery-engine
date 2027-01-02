@@ -41,7 +41,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
 ) {
     while !state.buried_magic.is_empty()
         && state.phase != crate::state::Phase::Over
-        && !state.has_pending_response()
+        && !state.interrupts(crate::storyline::Flow::BuriedMagic)
     {
         let frame = state.buried_magic.pop().unwrap();
         if let Some(entry) = frame.finish(state) {

@@ -175,6 +175,9 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    if state.waits_for_newer(crate::storyline::Flow::Terraform) {
+        return;
+    }
     let Some(mut effect) = state.terraform.take() else {
         return;
     };

@@ -1179,6 +1179,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             // until that effect and its settlement have returned.
             if state.death_flow.is_some()
                 || Window::pending(state).is_some()
+                || state.waits_for_newer(crate::storyline::Flow::CastReactions)
                 || crate::catalog::rack::waiting_on_cast_reaction(state)
             {
                 state.cast_reactions = Some(pending);

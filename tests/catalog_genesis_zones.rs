@@ -322,6 +322,60 @@ fn reed_cord_can_play_an_exceptional_site_from_the_collection_over_ersatz_platz(
     }
 }
 
+// The rest of each entry waits for the one it interrupted, down to the spell that summoned the first Measurer. (Codex, New
+// Events Interrupt The Storyline)
+#[test]
+fn a_site_played_by_a_genesis_can_summon_a_minion_that_plays_another_site() {
+    let mut state = realm();
+    void(&mut state, 7);
+    void(&mut state, 8);
+    state.players[0].hand = vec![card("Raise Dead"), card("Boneyard"), card("Valley")];
+    for _ in 0..2 {
+        state.players[0].cemetery.push(card("Reed Cord Measurer"));
+    }
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    let mut answer = |choose: fn(&Action) -> bool| {
+        assert!(!state.players[0].cemetery.contains(&card("Raise Dead")), "the spell is still resolving");
+        let offered = actions(&state, state.action_player());
+        assert!(!offered.contains(&Action::EndTurn));
+        let action = *offered.iter().find(|a| choose(a)).unwrap_or_else(|| panic!("{offered:?}"));
+        act(&mut state, 0, action);
+    };
+    answer(|a| *a == Action::RaiseMinion { dest: Loc { sq: 6, region: Region::Surface } });
+    answer(|a| *a == Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+    answer(|a| matches!(a, Action::ChoosePlacement { placement: Some(_) }));
+    answer(|a| *a == Action::AvatarPlaySite { hand_idx: 0, sq: 8 });
+    assert!(actions(&state, 0).contains(&Action::EndTurn));
+    assert_eq!([7, 8].map(|sq| state.sites[sq].unwrap().card), [card("Boneyard"), card("Valley")]);
+    assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 2);
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Raise Dead")]);
+}
+
+// Boulevard of Bones answers the new site with its own minion, while the site's Genesis asks for a choice.
+#[test]
+fn a_site_played_by_a_genesis_can_open_a_choice_and_set_off_another_site() {
+    for played in ["Trade Encampment", "Dozmary Pool", "Imperial Road"] {
+        let mut state = realm();
+        state.sites[6] = Some(Site::played(card("Boulevard of Bones"), 0, 6));
+        void(&mut state, 7);
+        void(&mut state, 12);
+        state.players[0].collection = vec![card("Just a Rock"), card("Scarecrow")];
+        state.players[0].hand = vec![card(played), card("Just a Rock"), card("Spire")];
+        cast_minion(&mut state, 0, "Reed Cord Measurer", 1);
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+        assert!(!actions(&state, state.action_player()).contains(&Action::EndTurn), "{played} asks for a choice");
+        while !actions(&state, state.action_player()).contains(&Action::EndTurn) {
+            let player = state.action_player();
+            let choice = actions(&state, player)[0];
+            act(&mut state, player, choice);
+        }
+        assert!(!state.has_unfinished_work(), "{played}");
+        assert_eq!(on_board(&state, "Skeleton").len(), 1, "{played}");
+        assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 1, "{played}");
+    }
+}
+
 fn settlers_at(state: &mut GameState, sq: u8) -> u16 {
     put(state, "Frontier Settlers", 0, sq, Region::Surface)
 }

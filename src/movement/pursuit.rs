@@ -410,7 +410,7 @@ fn run<const TRACE: bool, R: ScriptRegistry>(
     r: &R,
     tr: &mut Vec<TraceHit>,
 ) {
-    while s.pursuit.as_ref().is_some_and(|b| !entries_only || b.entries.is_some()) && s.phase != Phase::Over && !s.has_pending_response() {
+    while s.pursuit.as_ref().is_some_and(|b| !entries_only || b.entries.is_some()) && s.phase != Phase::Over && !s.interrupts(crate::storyline::Flow::Pursuit) {
         let mut batch = s.pursuit.take().unwrap();
         let choosing = batch.order_arrivals(s);
         s.pursuit = Some(batch);

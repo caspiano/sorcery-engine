@@ -7,8 +7,10 @@ use crate::grid::{
     Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask,
 };
 use crate::catalog::rift::RiftShift;
+use crate::ecs::interrupt::Window;
 use crate::sites::placement::{SitePlay, Spot};
 use crate::state::{CardBack, GameState, Phase, PlayerId, PlayerState, Site, Unit};
+use crate::storyline::Waiting;
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -18,30 +20,20 @@ pub(crate) enum SiteFollowUp {
     Geomancer { avatar: u16, sq: u8, earth:u8 },
     Druid { avatar: u16, player: PlayerId, at: Loc, token:CardId },
     ChooseRubble { avatar: u16 },
-    OverflowAfterDraw(OverflowSpell),
-    OverflowAfterSite(OverflowSpell),
-    /// A minion entry parked by a Genesis that played a site.
-    TriggeredEntry,
+    /// Landmass and Overflow: play a drawn site.
+    MayPlayFromHand { player: PlayerId, card: CardId },
     /// Frontier Settlers move to the site they played and lose their ability.
     SettlersEntry { unit: u16, sq: u8 },
-}
-
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub(crate) struct OverflowSpell {
-    player: PlayerId,
-    card: CardId,
-    zone: crate::unit_magic::FinalZone,
 }
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct OverflowChoice {
-    spell: OverflowSpell,
+    player: PlayerId,
     frame: PromptFrame<(), Action>,
 }
 
-impl OverflowSpell {
+impl OverflowChoice {
     pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
         ctx: EffectCtx,
@@ -50,22 +42,13 @@ impl OverflowSpell {
         trace: &mut Vec<TraceHit>,
     ) {
         let Some(AtlasSpell::DrawThenMayPlay { draw, .. }) = ctx.source_card.atlas_spell() else { return };
-        let spell = Self {
-            player: ctx.controller,
-            card: ctx.source_card,
-            zone,
-        };
-        state.site_follow_up = Some(SiteFollowUp::OverflowAfterDraw(spell));
-        if TRACE {
-            trace.push(TraceHit {
-                card: spell.card,
-                controller: spell.player,
-                hook_kind: HookKind::Cast,
-            });
-        }
+        let (player, card) = (ctx.controller, ctx.source_card);
+        state.finish_later(Waiting::Spell(zone));
+        state.finish_later(Waiting::Site(SiteFollowUp::MayPlayFromHand { player, card }));
+        TraceHit::record::<TRACE>(trace, card, player, HookKind::Cast);
         crate::resolution::draw::cards::<TRACE>(
             state,
-            spell.player,
+            player,
             crate::engine::DeckChoice::Atlas,
             draw.into(),
             trace,
@@ -73,21 +56,15 @@ impl OverflowSpell {
         finish_site_play::<TRACE, R>(state, registry, trace);
     }
 
-    fn complete(self, state: &mut GameState) {
-        self.zone.transfer(state);
-    }
-
-    fn offer(self, state: &mut GameState) {
+    fn offer(state: &mut GameState, player: PlayerId, card: CardId) {
         let mut choices = Vec::new();
-        if let Some(AtlasSpell::DrawThenMayPlay { water, .. }) = self.card.atlas_spell() {
-            overflow_sites(state, self.player, water, &mut choices);
+        if let Some(AtlasSpell::DrawThenMayPlay { water, .. }) = card.atlas_spell() {
+            overflow_sites(state, player, water, &mut choices);
         }
-        if choices.is_empty() {
-            self.complete(state);
-            return;
+        if !choices.is_empty() {
+            let frame = PromptFrame::open(state, player, (), choices);
+            state.overflow_choice = Some(Box::new(Self { player, frame }));
         }
-        let frame = PromptFrame::open(state, self.player, (), choices);
-        state.overflow_choice = Some(Box::new(OverflowChoice { spell: self, frame }));
     }
 }
 
@@ -105,7 +82,7 @@ fn overflow_sites(state: &GameState, player: PlayerId, want_water: bool, choices
 
 impl OverflowChoice {
     pub(crate) fn player(&self) -> PlayerId {
-        self.spell.player
+        self.player
     }
 
     pub(crate) fn actions(&self, player: PlayerId, out: &mut Vec<Action>) {
@@ -131,16 +108,13 @@ impl OverflowChoice {
             }
             _ => Spot::of(action).and_then(|(hand_idx, spot)| Some((hand_idx?, spot))),
         };
-        let OverflowChoice { spell, frame } = *state.overflow_choice.take().unwrap();
-        frame.finish();
+        state.overflow_choice.take().unwrap().frame.finish();
         if let Some((hand_idx, spot)) = play {
-            state.site_follow_up = Some(SiteFollowUp::OverflowAfterSite(spell));
             spot.play::<TRACE, R>(state, player, Some(hand_idx), registry, trace);
-            finish_site_play::<TRACE, R>(state, registry, trace);
         } else {
-            spell.complete(state);
-            crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+            check_state_based_with::<TRACE, R>(state, registry, trace);
         }
+        finish_site_play::<TRACE, R>(state, registry, trace);
         Ok(())
     }
 }
@@ -204,11 +178,11 @@ pub(crate) fn resolve_site_arrival<const TRACE: bool>(state: &mut GameState, ctx
 pub(crate) fn druid_follow_up(state: &mut GameState, avatar: &Unit, player: PlayerId) {
     let first_turn = if player == state.first_player { 1 } else { 2 };
     if let Some(crate::generated_rule_permissions::CompanionRule::SummonThenFlip {first_turn_site_action,..}) = avatar.card.companion_rule() && avatar.is_avatar && !avatar.flipped && state.turn == first_turn {
-        state.site_follow_up = Some(SiteFollowUp::Druid {
+        state.finish_later(Waiting::Site(SiteFollowUp::Druid {
             token:first_turn_site_action, avatar: avatar.id,
             player,
             at: Loc { sq: avatar.sq, region: avatar.region },
-        });
+        }));
     }
 }
 
@@ -355,7 +329,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     unit.tapped = true;
     unit.interact();
     if let Some(earth) = rubble_after_earth(state, &avatar) {
-        state.site_follow_up = Some(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth });
+        state.finish_later(Waiting::Site(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth }));
     }
     druid_follow_up(state, &avatar, player);
     replace_with_collection_site::<TRACE, R>(state, player, card, sq, registry, trace);
@@ -503,16 +477,16 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     unit.tapped = true;
     unit.interact();
     if hand_idx.is_none() && matches!(avatar.card.atlas_play(),Some(AtlasPlay::TopAdjacentOnly {move_there:true})) {
-        state.site_follow_up = Some(SiteFollowUp::Pathfinder {
+        state.finish_later(Waiting::Site(SiteFollowUp::Pathfinder {
             avatar: avatar.id,
             sq: site.sq,
-        });
+        }));
     }
     if hand_idx.is_some() && let Some(earth) = rubble_after_earth(state, avatar) {
-        state.site_follow_up = Some(SiteFollowUp::Geomancer {
+        state.finish_later(Waiting::Site(SiteFollowUp::Geomancer {
             earth, avatar: avatar.id,
             sq: site.sq,
-        });
+        }));
     }
     druid_follow_up(state, avatar, player);
     if let Some(shift) = shift {
@@ -867,7 +841,7 @@ fn rubble_choices(state: &GameState, avatar: u16) -> u32 {
 }
 
 pub(crate) fn offer_rubble(state: &GameState, out: &mut Vec<Action>) {
-    let Some(SiteFollowUp::ChooseRubble { avatar }) = state.site_follow_up else {
+    let Some(avatar) = state.storyline.rubble_choice() else {
         return;
     };
     let mut choices = rubble_choices(state, avatar);
@@ -908,7 +882,7 @@ pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
 }
 
 pub(crate) fn rubble_source(state: &GameState, player: PlayerId, action: Action) -> Option<crate::cards::CardId> {
-    let Some(SiteFollowUp::ChooseRubble { avatar }) = state.site_follow_up else { return None };
+    let avatar = state.storyline.rubble_choice()?;
     let Action::ChooseSquare { sq: Some(sq) } = action else { return None };
     if player != state.active_player
         || sq as usize >= state.sites.len()
@@ -931,7 +905,7 @@ pub(crate) fn choose_rubble(
         return Err("illegal Rubble square");
     }
     create_rubble(state, player, sq);
-    state.site_follow_up = None;
+    state.storyline.finish_rubble_choice();
     Ok(())
 }
 
@@ -945,47 +919,24 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
         state.trap_reactivation = None;
         state.site_affinity_choice = None;
         state.site_genesis = None;
-        if let Some(choice) = state.overflow_choice.take() {
-            choice.spell.complete(state);
-        }
-        if let Some(SiteFollowUp::OverflowAfterDraw(spell) | SiteFollowUp::OverflowAfterSite(spell)) =
-            state.site_follow_up.take()
-        {
-            spell.complete(state);
-        }
-        return;
-    }
-    if state.site_affinity_choice.is_some()
-        || state.stealth_genesis.is_some()
-        || state.river_look.is_some()
-        || state.trap_reactivation.is_some()
-        || state.flood_choice.is_some()
-        || state.collection_prompt.is_some()
-        || state.cemetery_prompt.is_some()
-        || state.site_triggers.prompt.is_some()
-        || crate::catalog::collection_access::prompt_pending(state)
-        || state.minion_turn_choices.prompt.is_some()
-        || state.genesis_zones.prompt.is_some()
-        || crate::catalog::spell_sequences::site_pending(state)
-        || state.minion_triggers.prompt.is_some()
-        || state.permanent_actions.prompt.is_some()
-        || state.minion_flights.prompt.is_some()
-        || state.entry_copy.is_some()
-        || state.summon_sites.is_some()
-        || crate::resolution::draw::pending(state).is_some()
-        || state.declared_draw.is_some()
-        || state.vault_order.is_some()
-        || crate::random::pending(state).is_some()
-    {
+        state.overflow_choice = None;
+        crate::storyline::cancel(state);
         return;
     }
     if let Some(deaths) = state.death_flow.as_mut() {
-        if state.site_follow_up.is_some() {
-            deaths.finish_site_play = true;
-        }
+        deaths.finish_site_play |= state.site_genesis.is_some() || !state.storyline.is_empty();
         return;
     }
-    if let Some(genesis) = state.site_genesis.take() {
+    if state.site_genesis.is_some() {
+        // The rest of the site's Genesis follows any other choice that the site opened.
+        // An attack was there before the site.
+        if Window::pending(state).is_some_and(|open| open != Window::Combat)
+            || state.trap_reactivation.is_some()
+            || crate::catalog::spell_sequences::site_pending(state)
+        {
+            return;
+        }
+        let genesis = state.site_genesis.take().expect("pending site Genesis");
         if !genesis.advance::<TRACE, R>(state, registry, trace) {
             return;
         }
@@ -994,47 +945,54 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
     }
-    match state.site_follow_up.take() {
-        Some(SiteFollowUp::Pathfinder { avatar, sq }) => {
-            if let Some(&Unit { controller, card, .. }) = state.unit_index(avatar).map(|index| &state.units[index]) {
-                crate::catalog::site_triggers::walk_to_site::<TRACE, R>(state, controller, card, sq, registry, trace);
-            }
-        }
-        Some(SiteFollowUp::Geomancer { avatar, sq, earth }) => {
-            if state.sites[sq as usize]
-                .is_some_and(|site| !site.is_rubble && !crate::courts::site_is_disabled(state, &site) && state.site_affinity(&site, &crate::sites::rules::water_auras(state), &mut None).earth >= earth)
-            {
-                let choices = rubble_choices(state, avatar);
-                if choices.is_power_of_two() {
-                    create_rubble(state, state.active_player, choices.trailing_zeros() as u8);
-                } else if choices != 0 {
-                    state.site_follow_up = Some(SiteFollowUp::ChooseRubble { avatar });
+    crate::storyline::resume::<TRACE, R>(state, registry, trace);
+}
+
+impl SiteFollowUp {
+    pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        match self {
+            Self::Pathfinder { avatar, sq } => {
+                if let Some(&Unit { controller, card, .. }) = state.unit_index(avatar).map(|index| &state.units[index]) {
+                    crate::catalog::site_triggers::walk_to_site::<TRACE, R>(state, controller, card, sq, registry, trace);
                 }
             }
-        }
-        Some(SiteFollowUp::Druid { avatar, player, at, token }) => {
-            let at = state.unit_index(avatar).map_or(at, |index| {
-                let unit = &state.units[index];
-                Loc { sq: unit.sq, region: unit.region }
-            });
-            if let Some(id) = crate::effects::place_token(state, token, player, at.sq, at.region) {
-                crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
+            Self::Geomancer { avatar, sq, earth } => {
+                if state.sites[sq as usize]
+                    .is_some_and(|site| !site.is_rubble && !crate::courts::site_is_disabled(state, &site) && state.site_affinity(&site, &crate::sites::rules::water_auras(state), &mut None).earth >= earth)
+                {
+                    let choices = rubble_choices(state, avatar);
+                    if choices.is_power_of_two() {
+                        create_rubble(state, state.active_player, choices.trailing_zeros() as u8);
+                    } else if choices != 0 {
+                        state.finish_later(Waiting::Site(Self::ChooseRubble { avatar }));
+                    }
+                }
             }
-        }
-        Some(SiteFollowUp::OverflowAfterDraw(spell)) => {
-            spell.offer(state);
-            if state.overflow_choice.is_none() {
-                crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+            Self::Druid { avatar, player, at, token } => {
+                let at = state.unit_index(avatar).map_or(at, |index| {
+                    let unit = &state.units[index];
+                    Loc { sq: unit.sq, region: unit.region }
+                });
+                if let Some(id) = crate::effects::place_token(state, token, player, at.sq, at.region) {
+                    crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
+                }
             }
+            Self::MayPlayFromHand { player, card } => {
+                OverflowChoice::offer(state, player, card);
+                if state.overflow_choice.is_none() {
+                    check_state_based_with::<TRACE, R>(state, registry, trace);
+                }
+            }
+            Self::SettlersEntry { unit, sq } => {
+                crate::catalog::genesis_zones::settlers_arrive::<TRACE, R>(state, unit, sq, registry, trace);
+            }
+            Self::ChooseRubble { .. } => unreachable!("waits for the player"),
         }
-        Some(SiteFollowUp::OverflowAfterSite(spell)) => spell.complete(state),
-        Some(SiteFollowUp::TriggeredEntry) => {
-            crate::catalog::genesis_zones::resume_parked::<TRACE, R>(state, registry, trace);
-        }
-        Some(SiteFollowUp::SettlersEntry { unit, sq }) => {
-            crate::catalog::genesis_zones::settlers_arrive::<TRACE, R>(state, unit, sq, registry, trace);
-        }
-        other => state.site_follow_up = other,
     }
 }
 

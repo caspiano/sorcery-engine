@@ -1517,7 +1517,9 @@ pub struct GameState {
     pub(crate) cemetery_prompt: Option<crate::ecs::access::AccessPrompt<crate::cemetery::CemeteryPrompt>>,
     pub(crate) summon_sites: Option<Box<crate::summon::SummonSitesChoice>>,
     pub(crate) collection_prompt: Option<crate::ecs::access::AccessPrompt<CollectionPrompt>>,
-    pub(crate) site_follow_up: Option<crate::sites::play::SiteFollowUp>,
+    /// Work that waits while something newer resolves.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "crate::storyline::Storyline::is_empty"))]
+    pub(crate) storyline: crate::storyline::Storyline,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) site_affinity_choice: Option<crate::sites::play::AffinityChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -1722,7 +1724,7 @@ impl Clone for GameState {
             cemetery_prompt: self.cemetery_prompt.clone(),
             summon_sites: self.summon_sites.clone(),
             collection_prompt: self.collection_prompt.clone(),
-            site_follow_up: self.site_follow_up,
+            storyline: self.storyline.clone(),
             site_affinity_choice: self.site_affinity_choice,
             site_genesis: self.site_genesis.clone(),
             stealth_genesis: self.stealth_genesis.clone(),
@@ -1858,7 +1860,7 @@ impl Clone for GameState {
         self.cemetery_prompt.clone_from(&source.cemetery_prompt);
         self.summon_sites.clone_from(&source.summon_sites);
         self.collection_prompt.clone_from(&source.collection_prompt);
-        self.site_follow_up = source.site_follow_up;
+        self.storyline.clone_from(&source.storyline);
         self.site_affinity_choice = source.site_affinity_choice;
         self.site_genesis.clone_from(&source.site_genesis);
         self.stealth_genesis.clone_from(&source.stealth_genesis);
@@ -2056,6 +2058,10 @@ impl GameState {
     // Some continuations temporarily have no chooser. They still block main
     // actions, but must never mask a nested decision owned by the other seat.
     fn suspended_response(&self) -> bool {
+        self.suspended_flow() || self.storyline.has_more_to_do()
+    }
+
+    fn suspended_flow(&self) -> bool {
         self.projectile.is_some()
             || self.blink.is_some()
             || self.site_genesis.is_some()
@@ -2065,7 +2071,11 @@ impl GameState {
             || self.cast_reactions.is_some()
             || self.death_flow.is_some()
             || self.end_triggers.is_some()
-            || self.site_follow_up.is_some()
+    }
+
+    /// Whether anything but the storyline holds up the game.
+    pub(crate) fn awaits_response(&self) -> bool {
+        self.response_seat().is_some() || self.suspended_flow()
     }
 
     pub fn has_pending_response(&self) -> bool {

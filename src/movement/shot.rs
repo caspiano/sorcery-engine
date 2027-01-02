@@ -86,7 +86,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         s.path_shot = None;
         return;
     }
-    if !s.path_shot.as_ref().is_some_and(|f| f.resolving) || s.has_pending_response() {
+    if !s.path_shot.as_ref().is_some_and(|f| f.resolving) || s.interrupts(crate::storyline::Flow::PathShot) {
         return;
     }
     match s.path_shot.take().unwrap().path {

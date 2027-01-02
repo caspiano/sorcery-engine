@@ -21,18 +21,13 @@ use crate::generated_rule_permissions::resolution::{Program, Reach, Timing, Turn
 use crate::grid::{Loc, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::summon::reveal::Revealed;
-use crate::summon::{AfterEntry, Arrival, EffectEntries, EffectEntry, EntryBatch, EntrySource, Placement};
-
-type Entry = (EntryBatch, Option<Arrival>);
+use crate::summon::{AfterEntry, EffectEntries, EffectEntry, EntrySource, Placement};
 
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    /// The entry batch waiting on `prompt`.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    entry: Vec<Entry>,
     /// Deaths of the last two turns: (turn, victim controller, killer).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     deaths: Vec<Death>,
@@ -80,7 +75,6 @@ pub(crate) struct Effects {
 impl Effects {
     pub(crate) const EMPTY: Self = Self {
         prompt: None,
-        entry: Vec::new(),
         deaths: Vec::new(),
         companions: Vec::new(),
         ice: Vec::new(),
@@ -136,7 +130,7 @@ enum DrawRule {
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none() && self.entry.is_empty() && self.deaths.is_empty() && self.companions.is_empty()
+        self.prompt.is_none() && self.deaths.is_empty() && self.companions.is_empty()
             && self.ice.is_empty() && self.pushes.is_empty()
             && self.zombies.is_empty() && self.returned.is_empty()
             && self.draws.is_empty() && self.quests.is_empty()
@@ -336,17 +330,6 @@ pub(crate) fn cancel(state: &mut GameState) {
     }
     // The cemetery queue holds references only.
     state.minion_drags.horror.clear();
-    while let Some(entry) = state.minion_drags.entry.pop() {
-        entry.0.finish_canceled(state);
-    }
-}
-
-pub(crate) fn defer_entry(state: &mut GameState, batch: EntryBatch, arrival: Option<Arrival>) {
-    state.minion_drags.entry.push((batch, arrival));
-}
-
-pub(crate) fn take_entry(state: &mut GameState) -> Option<Box<Entry>> {
-    state.minion_drags.entry.pop().map(Box::new)
 }
 
 fn open(state: &mut GameState, prompt: Prompt) {
@@ -1408,26 +1391,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         next_draw(state);
     }
     if state.minion_drags.prompt.is_none() {
-        if !state.minion_drags.entry.is_empty() {
-            resume_entries::<TRACE, R>(state, registry, trace);
+        // A Genesis can open another choice, such as aiming a projectile and then choosing what it
+        // hits. The rest of the entry waits until all of them have been made.
+        if state.storyline.has_more_to_do() {
+            crate::storyline::resume::<TRACE, R>(state, registry, trace);
         } else if state.death_flow.is_none() && state.phase != Phase::Over && state.projectile.is_none() {
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
     }
     Ok(())
-}
-
-/// A Genesis may open another choice, including aiming a projectile and
-/// selecting what it hits. Keep the site's arrival pending until it finishes.
-fn resume_entries<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
-) {
-    while state.phase != Phase::Over && state.death_flow.is_none()
-        && state.projectile.is_none() && crate::ecs::interrupt::Window::pending(state).is_none()
-    {
-        let Some((batch, arrival)) = state.minion_drags.entry.pop() else { break };
-        batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
-    }
 }
 
 fn here(unit: &Unit) -> Loc {
@@ -1866,9 +1838,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if !state.minion_drags.entry.is_empty() {
-        resume_entries::<TRACE, R>(state, registry, trace);
-    }
+    crate::storyline::resume::<TRACE, R>(state, registry, trace);
     if !state.minion_drags.horror.is_empty() && state.phase!=Phase::Over
         && state.death_flow.is_none() && crate::ecs::interrupt::Window::pending(state).is_none() {
         advance_horror::<TRACE,R>(state,registry,trace);

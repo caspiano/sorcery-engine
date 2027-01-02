@@ -14,7 +14,7 @@ use crate::combat::{can_move_or_attack, attack_targets};
 use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
 use crate::grid::{Loc, NUM_SQUARES, Region, bit};
 use crate::movement::offer_paths;
-use crate::sites::play::{self as site_play, SiteFollowUp};
+use crate::sites::play as site_play;
 use smallvec::SmallVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
@@ -708,7 +708,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
         triggers.actions(state, player, out);
         return;
     }
-    if matches!(state.site_follow_up, Some(SiteFollowUp::ChooseRubble { .. })) {
+    if state.storyline.rubble_choice().is_some() {
         if player == state.active_player {
             site_play::offer_rubble(state, out);
         }

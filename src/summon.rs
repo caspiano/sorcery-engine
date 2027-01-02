@@ -13,6 +13,7 @@ use crate::ecs::geometry::squares;
 use crate::ecs::lifecycle::{NewEntity, SpawnFault, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, begin_minion_entry, check_state_based_with};
+use crate::storyline::{Flow, Place, Waiting};
 use crate::grid::{GRID_W, Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -328,13 +329,10 @@ impl EffectEntries {
             EntrySource::Effect(_) => {
                 state.simultaneous_passives(ids.as_slice());
                 let mut batch = EntryBatch::default().finishing(self.spell);
-                if let Some(Placement::ContinueGenesis(effect)) = self.placement {
-                    if let Some(outer) = crate::catalog::minion_drags::take_entry(state) {
-                        batch = batch.then_resume(outer);
-                    }
-                    if !ids.is_empty() || transformed.is_some() {
-                        batch.finish = Some(effect);
-                    }
+                if let Some(Placement::ContinueGenesis(effect)) = self.placement
+                    && (!ids.is_empty() || transformed.is_some())
+                {
+                    batch.finish = Some(effect);
                 }
                 for &id in &ids {
                     batch.push(id);
@@ -876,6 +874,9 @@ pub(crate) struct EntryBatch {
     /// An outer entry that resumes once this nested batch has finished.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     after: Option<Box<(EntryBatch, Option<Arrival>)>>,
+    /// Where these entries stand on the storyline, from the moment they start.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    place: Option<Place>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -984,6 +985,12 @@ impl EntryBatch {
         *pending = Some(outer);
     }
 
+    /// Wait on the storyline for everything that started after these entries.
+    pub(crate) fn wait(entry: Box<(Self, Option<Arrival>)>, state: &mut GameState) {
+        let place = entry.0.place.unwrap_or_else(|| Place::now(state));
+        state.storyline.wait(place, Waiting::Entry(entry));
+    }
+
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
         if let Some(spell) = self.spell {
             spell.transfer(state);
@@ -1048,8 +1055,7 @@ impl EntryBatch {
         if let Some(crate::damage::scripted::Return::Sacrifice { entry, .. }) =
             crate::damage::scripted::pending_return(state)
         {
-            debug_assert!(entry.is_none());
-            *entry = Some(Box::new((self, arrival)));
+            Self::append_parent(entry, Box::new((self, arrival)));
             return None;
         }
         if let Some(search) = state.pending_search
@@ -1088,7 +1094,7 @@ impl EntryBatch {
             return None;
         }
         if state.minion_drags.prompt.is_some() || state.summon_sites.is_some() {
-            crate::catalog::minion_drags::defer_entry(state, self, arrival);
+            Self::wait(Box::new((self, arrival)), state);
             return None;
         }
         if state.minion_flights.prompt.is_some()
@@ -1175,6 +1181,22 @@ impl EntryBatch {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        let place = *self.place.get_or_insert_with(|| Place::now(state));
+        let site_genesis = crate::storyline::run(state, place, |state| self.advance::<TRACE, R>(state, registry, trace));
+        if let Some(genesis) = site_genesis {
+            debug_assert!(state.site_genesis.is_none());
+            state.site_genesis = Some(genesis);
+            crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    /// Returns the site Genesis that these entries were a part of, once they have finished.
+    fn advance<const TRACE: bool, R: ScriptRegistry>(
+        mut self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) -> Option<Box<crate::ecs::site_genesis::SiteGenesis>> {
         if !self.sites_captured {
             self.sites_captured = true;
             tap_entrants_with_saint(state, &self.pending);
@@ -1217,19 +1239,24 @@ impl EntryBatch {
                     self.frame,
                     crate::resolution::death::Continuation::SummonEntries(self),
                 );
-                return;
+                return None;
             }
             if crate::resolution::draw::pending(state).is_some() {
                 crate::resolution::draw::defer(state, crate::resolution::draw::FollowUp::SummonEntries(self));
-                return;
+                return None;
             }
             if let Some(prompt) = state.random_prompt.as_mut() {
                 prompt.defer_entries(self);
-                return;
+                return None;
             }
             if crate::movement::pursuit::interrupts_entry(state) {
                 crate::movement::pursuit::hold_entries(state, self);
-                return;
+                return None;
+            }
+            if crate::movement::pursuit::waiting(state) && self.place.is_some_and(|place| place.precedes(state, Flow::Pursuit)) {
+                // Another entry holds the hunt that this one set off with it.
+                Self::wait(Box::new((self, None)), state);
+                return None;
             }
             if let Some(orders) = self.site_order.as_mut() {
                 let active = state.active_player;
@@ -1241,7 +1268,7 @@ impl EntryBatch {
                     state.summon_site_order = Some(Box::new(crate::ecs::prompt::PromptFrame::open(
                         state, player, self, offers,
                     )));
-                    return;
+                    return None;
                 }
                 let mut trigger = orders[usize::from(1 - active)].next_declared();
                 if trigger.is_none() {
@@ -1257,12 +1284,10 @@ impl EntryBatch {
                     {
                         continue;
                     }
-                    let Some(batch) = self.defer_after_trigger::<TRACE, R>(None, state, registry, trace) else {
-                        return;
-                    };
+                    let batch = self.defer_after_trigger::<TRACE, R>(None, state, registry, trace)?;
                     self = batch;
                     if self.pause_for_strike(state) {
-                        return;
+                        return None;
                     }
                     if crate::resolution::draw::pending(state).is_none() && state.random_prompt.is_none() {
                         check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -1281,13 +1306,11 @@ impl EntryBatch {
                 } else if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == id).copied() {
                     crate::casting::artifact::finish_copy::<TRACE, R>(state, artifact, registry, trace);
                 } else if let Some(arrival) = begin_minion_entry::<TRACE, R>(state, id, registry, trace) {
-                    let Some(batch) = self.defer_after_trigger::<TRACE, R>(Some(arrival), state, registry, trace) else {
-                        return;
-                    };
+                    let batch = self.defer_after_trigger::<TRACE, R>(Some(arrival), state, registry, trace)?;
                     self = batch;
                     self.arrival = Some(arrival);
                     if self.pause_for_strike(state) {
-                        return;
+                        return None;
                     }
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
@@ -1314,20 +1337,19 @@ impl EntryBatch {
                     landing.after_entry::<TRACE, R>(state, Some(id), registry, trace);
                 }
                 if let Some(genesis) = self.site_genesis_parent.take() {
-                    state.site_genesis = Some(genesis);
-                    crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-                    return;
+                    return Some(genesis);
                 }
                 if let Some(outer) = self.after.take() {
                     let (batch, arrival) = *outer;
                     batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
-                    return;
+                    return None;
                 }
             }
         }
         if state.phase == Phase::Over {
             self.finish_canceled(state);
         }
+        None
     }
 }
 
