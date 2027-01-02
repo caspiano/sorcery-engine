@@ -5,23 +5,35 @@ import { create } from "./dom";
 const symbol = /\(([AEFW])\)|\((\d+|X)\)|([①②③])/g;
 const elementNames: Record<string, string> = { A: "Air", E: "Earth", F: "Fire", W: "Water" };
 
-export const createRules = (text: string) =>
+/** Something to show in place of a part of the text. */
+export interface Insert {
+  start: number;
+  end: number;
+  element: HTMLElement;
+}
+
+/** One paragraph for each line. `insertsIn` can add to the symbols, such as links. */
+export const createRules = (text: string, insertsIn: (line: string) => Insert[] = () => []) =>
   text.split(/\n+/).map((line) => {
     const paragraph = create("p");
     let end = 0;
-    for (const match of line.matchAll(symbol)) {
-      const [whole, element, amount, circled] = match;
-      paragraph.append(
-        line.slice(end, match.index),
-        element
-          ? createElementSymbol(elementNames[element])
-          : createMana(amount ?? digitOf(circled)),
-      );
-      end = match.index + whole.length;
+    const inserts = [...symbolsIn(line), ...insertsIn(line)].sort((a, b) => a.start - b.start);
+    for (const insert of inserts) {
+      paragraph.append(line.slice(end, insert.start), insert.element);
+      end = insert.end;
     }
     paragraph.append(line.slice(end));
     return paragraph;
   });
+
+const symbolsIn = (line: string): Insert[] =>
+  [...line.matchAll(symbol)].map(({ 0: whole, 1: element, 2: amount, 3: circled, index }) => ({
+    start: index,
+    end: index + whole.length,
+    element: element
+      ? createElementSymbol(elementNames[element])
+      : createMana(amount ?? digitOf(circled)),
+  }));
 
 const digitOf = (circled: string) => circled.normalize("NFKC");
 

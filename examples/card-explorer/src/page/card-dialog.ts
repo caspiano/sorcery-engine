@@ -9,7 +9,7 @@ import { onSearch, state } from "./state";
 
 const dialog = byId<HTMLDialogElement>("zoom");
 let shown: Row | undefined;
-/** The cards that led here through their related cards. */
+/** The cards that led here, through their text or their related cards. */
 let trail: Row[] = [];
 
 export function setUpCardDialog() {
@@ -38,7 +38,7 @@ export function openCard(row: Row, from: Row[] = []) {
   const whole = rowOf(card.name);
   byId("zoomTitle").replaceChildren(...createCardHeading(whole));
   const text = create("div");
-  text.append(...createCardText(whole), createRelatedPanel(card, followTo));
+  text.append(...createCardText(whole, followTo), createRelatedPanel(card, followTo));
   const body = byId("zoomBody");
   body.classList.toggle("site", card.type === "Site");
   body.replaceChildren(card.art ? createPicture(card) : create("div", card.name, "face"), text);
@@ -57,7 +57,7 @@ export function openCard(row: Row, from: Row[] = []) {
   body.scrollTop = 0;
 }
 
-/** Opens a related card and leaves a way back. */
+/** Opens a card that this one leads to, and leaves a way back. */
 function followTo(name: string) {
   openCard(rowOf(name), [...trail, rowOf(shown!.card.name)]);
 }

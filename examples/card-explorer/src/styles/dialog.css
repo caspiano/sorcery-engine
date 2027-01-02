@@ -109,6 +109,12 @@
 #zoomBody .rules {
   font-size: 14px;
 }
+/* A card that the text names */
+#zoomBody .rules p .open {
+  display: inline;
+  color: var(--link);
+  font: inherit;
+}
 #zoomBody .rules p + p {
   margin-top: 8px;
 }

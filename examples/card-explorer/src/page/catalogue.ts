@@ -1,4 +1,5 @@
 import { relationFields } from "../data/fields";
+import { createMentionFinder } from "../data/mentions";
 import { fold } from "../data/names";
 import { abilityRowsOf, prepareCard } from "../data/prepare";
 import type { PageData, RelatedData } from "../data/types";
@@ -44,6 +45,7 @@ export const cardOf = (name: string) => rowOf(name).card;
 export const findCard = (name: string) => cardsByKey.get(fold(name));
 export const foldedNames = [...cardsByKey.keys()];
 
+export const mentionsIn = createMentionFinder(cards);
 export const relatedCards = createRelatedLookup(related, cardRows);
 
 /** The relation fields that have data in this copy. The engine alone is enough for two of them. */

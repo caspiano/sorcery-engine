@@ -1,7 +1,7 @@
 import { fold } from "../data/names";
 import type { Ability, Card, Row, Term } from "../data/types";
 import { describeAbility, type SearchLink } from "../wording";
-import { meta, rowOf } from "./catalogue";
+import { mentionsIn, meta, rowOf } from "./catalogue";
 import { openCard } from "./card-dialog";
 import { button, create, createFold, plural } from "./dom";
 import { plainName } from "./field-names";
@@ -102,10 +102,16 @@ export function createCardHeading(row: Row): HTMLElement[] {
   return [name, deck, collection, line];
 }
 
-/** The rules and what the engine says about them, for the card dialog. */
-export function createCardText(row: Row): HTMLElement[] {
+/** The rules and what the engine says about them, for the card dialog. Cards in the rules are links. */
+export function createCardText(row: Row, follow: (name: string) => void): HTMLElement[] {
   const rules = create("section", null, "rules");
-  rules.append(...createRules(row.card.text || "No rules text"));
+  const linksIn = (line: string) =>
+    mentionsIn(row.card, line).map(({ name, start, end }) => {
+      const element = button(line.slice(start, end), () => follow(name));
+      element.className = "open";
+      return { start, end, element };
+    });
+  rules.append(...createRules(row.card.text || "No rules text", linksIn));
   const reason = state.ranking?.cards.get(row.card.name)?.reason;
   if (reason) rules.append(create("div", reason, "why"));
   rules.append(createFitNote(row.card));
