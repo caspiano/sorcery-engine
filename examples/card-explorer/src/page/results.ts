@@ -3,9 +3,10 @@ import type { Row } from "../data/types";
 import { UnknownFieldError } from "../search/compile";
 import { splitQuery, togglePart } from "../search/query-text";
 import { quote } from "../search/syntax";
-import { createDetails, createResult } from "./card-view";
+import { createResult } from "./card-view";
+import { countEffects, createEffect, groupByEffect } from "./effects";
 import { findCard, foldedNames } from "./catalogue";
-import { button, byId, countButton, create, plural } from "./dom";
+import { button, byId, countButton, create, plural, createFold, fill } from "./dom";
 import { valueName } from "./field-names";
 import { fitScore } from "./picks";
 import { setSelect } from "./select-menu";
@@ -24,6 +25,11 @@ const sortMenu = byId<HTMLSelectElement>("sort");
 const groupMenu = byId<HTMLSelectElement>("group");
 
 export function setUpResults() {
+  // The headings of effects stop right below the controls, which get taller with each filter.
+  const controls = byId("controls");
+  new ResizeObserver(() =>
+    list.style.setProperty("--controls", `${controls.offsetHeight}px`),
+  ).observe(controls);
   byId("export").onclick = saveAsJson;
 }
 
@@ -57,31 +63,22 @@ export function renderResults(hasError: boolean) {
   const { matches } = state;
   const grouped = groupMenu.value;
   byId("count").textContent = showsAbilities()
-    ? plural(matches.length, "ability", "abilities")
+    ? countEffects(matches)
     : plural(matches.length, "card");
-  byId("groupNote").textContent = "";
+  byId("groupNote").textContent =
+    sortMenu.value === "fit" && !state.ranking
+      ? "Cards that bring an idea your deck uses, such as Ward, or use one it brings. Rare ideas and ideas with more partners in the deck count for more. Mana and strength are not considered."
+      : "";
   list.className = state.view === "images" && !grouped ? "gallery" : "";
   list.replaceChildren();
   if (grouped) showGroups(grouped);
-  else fill(list, matches);
+  else showRows(list, matches);
   if (!matches.length && !hasError) list.append(createNothingFound());
 }
 
-/** Safari has no idle callbacks. */
-const whenIdle = window.requestIdleCallback ?? ((callback: () => void) => setTimeout(callback, 16));
-const pending = new WeakMap<HTMLElement, Row[]>();
-
-/** Shows the first screen at once and adds the rest while the browser has nothing else to do. */
-function fill(target: HTMLElement, rows: Row[]) {
-  pending.set(target, rows);
-  const add = (from: number, count: number) => {
-    // A new search can come before the last one is complete.
-    if (pending.get(target) !== rows) return;
-    target.append(...rows.slice(from, from + count).map(createResult));
-    const next = from + count;
-    if (next < rows.length) whenIdle(() => add(next, 50));
-  };
-  add(0, 30);
+function showRows(target: HTMLElement, rows: Row[]) {
+  if (showsAbilities()) fill(target, groupByEffect(rows), createEffect, 8);
+  else fill(target, rows, createResult);
 }
 
 // Groups
@@ -97,10 +94,10 @@ function showGroups(field: string) {
     }
   }
   const listed = [...groups.values()].reduce((total, rows) => total + rows.length, 0);
-  byId("groupNote").textContent =
-    listed > matches.length
-      ? "A result can appear in several groups. The total counts it once."
-      : "";
+  if (listed > matches.length) {
+    byId("groupNote").textContent =
+      "A result can appear in several groups. The total counts it once.";
+  }
   const sorted = [...groups].sort(
     ([a, rowsOfA], [b, rowsOfB]) =>
       rowsOfB.length - rowsOfA.length || String(a).localeCompare(String(b)),
@@ -109,16 +106,13 @@ function showGroups(field: string) {
 }
 
 function createGroup(field: string, value: string | null, rows: Row[]) {
-  const summary = create("summary");
-  summary.append(
+  const heading = [
     create("span", value == null ? "No value" : valueName(field, value)),
     create("b", rows.length),
-  );
-  summary.style.setProperty("--share", `${(100 * rows.length) / state.matches.length}%`);
-
-  return createDetails(summary, "group", () => {
+  ];
+  const group = createFold(heading, "group", () => {
     const content = create("div");
-    fill(content, rows);
+    showRows(content, rows);
     if (value == null) return [content];
     const filter = button("Filter to this group", () => {
       setSelect("group", "");
@@ -126,6 +120,8 @@ function createGroup(field: string, value: string | null, rows: Row[]) {
     });
     return [filter, content];
   });
+  group.style.setProperty("--share", `${(100 * rows.length) / state.matches.length}%`);
+  return group;
 }
 
 // Problems

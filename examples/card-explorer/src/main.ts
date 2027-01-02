@@ -52,7 +52,7 @@ function render() {
   renderError(error);
   if (!error) updateFieldMenus();
 
-  byId("survey").hidden = showsAbilities() || !!error;
+  byId("survey").hidden = !!error;
   if (!error) renderProfile();
   renderResults(!!error);
   renderSidebar();
@@ -69,11 +69,8 @@ const viewButtons = [...byId("mode").children] as HTMLButtonElement[];
 
 /** Shows another kind of row. The sidebar starts over, because the rows have other fields. */
 function startView() {
-  byId("viewHelp").textContent = showsAbilities()
-    ? "One row per engine ability. Open a row for rules and operations. Card filters apply to the parent card."
-    : "";
   searchBox.placeholder = showsAbilities()
-    ? "Search abilities, effects or card names…"
+    ? "Search effects, abilities or card names…"
     : "Search names, rules or keywords…";
   byId<HTMLInputElement>("valueSearch").value = "";
   render();

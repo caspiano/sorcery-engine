@@ -13,6 +13,15 @@ export interface Synergy {
   brings: string[];
 }
 
+/** An idea that links a card to a deck. */
+export interface SharedIdea {
+  idea: string;
+  /** Cards in the deck that bring the idea, if the card uses it. */
+  from: string[];
+  /** Cards in the deck that use the idea, if the card brings it. */
+  to: string[];
+}
+
 interface Role {
   uses: boolean;
   brings: boolean;
@@ -95,22 +104,21 @@ export function createSynergies(names: string[], ideasOf: (name: string) => Idea
     },
 
     /** What a card shares with a deck: each idea, and the cards on the other side of it. */
-    fit(
-      name: string,
-      deck: Synergy[],
-    ): { score: number; shared: { idea: string; cards: string[] }[] } {
+    fit(name: string, deck: Synergy[]): { score: number; shared: SharedIdea[] } {
       const roles = rolesOf(name);
       let score = 0;
-      const shared = [];
+      const shared: (SharedIdea & { strength: number })[] = [];
       for (const { idea, uses, brings } of deck) {
         const role = roles.get(idea);
         if (!role) continue;
-        const partners = new Set([...(role.uses ? brings : []), ...(role.brings ? uses : [])]);
-        partners.delete(name);
+        const others = (cards: string[]) => cards.filter((card) => card !== name);
+        const from = role.uses ? others(brings) : [];
+        const to = role.brings ? others(uses) : [];
+        const partners = new Set([...from, ...to]);
         if (!partners.size) continue;
         const strength = weightOf(idea) * Math.sqrt(partners.size);
         score += strength;
-        shared.push({ idea, cards: [...partners], strength });
+        shared.push({ idea, from, to, strength });
       }
       shared.sort((a, b) => b.strength - a.strength);
       return { score, shared };

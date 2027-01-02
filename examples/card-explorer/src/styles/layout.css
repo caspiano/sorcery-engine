@@ -19,6 +19,9 @@ footer {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+footer a {
+  color: var(--link);
+}
 
 main {
   display: grid;
@@ -43,9 +46,9 @@ body:not(.building) main .fit {
 }
 aside {
   position: sticky;
-  top: 14px;
+  top: 8px;
   align-self: start;
-  max-height: calc(100vh - 28px);
+  max-height: calc(100vh - 16px);
   margin-top: 8px;
 }
 
@@ -77,7 +80,7 @@ aside {
   scroll-margin-top: 58px;
 }
 #rows button,
-#rows summary {
+#rows .fold {
   scroll-margin: 170px 0 20px;
 }
 

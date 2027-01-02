@@ -286,7 +286,7 @@ function amountText(quantity?: Quantity): string {
   const { min, max } = quantity;
   if (max == null) return `${min} or more`;
   if (min !== max) return `${min} to ${max}`;
-  return min === 1 ? "" : String(min);
+  return min === 1 ? "" : `amount ${min}`;
 }
 
 /** Some conditions are program code, or only repeat the effect's name. Those stay with the raw terms. */

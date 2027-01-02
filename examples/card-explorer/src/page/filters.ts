@@ -2,6 +2,7 @@ import { comparisons, effectFields, fieldNamed, numericFields } from "../data/fi
 import { fold } from "../data/names";
 import type { Row } from "../data/types";
 import { compile } from "../search/compile";
+import { readCells } from "../search/chart-cells";
 import {
   type FilterState,
   hasPart,
@@ -11,11 +12,12 @@ import {
   togglePart,
 } from "../search/query-text";
 import { CURSOR } from "../search/syntax";
-import { button, byId, countButton, create } from "./dom";
+import { button, byId, countButton, create, plural } from "./dom";
 import { fieldHelp, fieldName, valueName } from "./field-names";
 import { setSelect } from "./select-menu";
 import {
   applyFilters,
+  catalogueSpelling,
   rowNoun,
   rowsMatching,
   searchBox,
@@ -221,6 +223,13 @@ function partLabel({ tokens, text }: QueryPart): string | undefined {
   if (quick) return quick.label;
   if (text === "in:deck") return "In the deck";
   if (text === "!in:deck") return "Not in the deck";
+  const fields = [
+    ...new Set(tokens.filter((_, i) => tokens[i + 1] === ":" || tokens[i + 1] === "=")),
+  ];
+  if (fields.length === 2) {
+    const cells = readCells(text, { x: fields[0], y: fields[1] }, catalogueSpelling);
+    if (cells) return `${fields.map(fieldName).join(" and ")} · ${plural(cells.size, "cell")}`;
+  }
   const [left, operator, right] = tokens;
   if (tokens.length !== 3 || !(operator in comparisons)) return undefined;
   const other = fieldNamed(fold(right));

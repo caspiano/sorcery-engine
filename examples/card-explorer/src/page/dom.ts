@@ -35,3 +35,46 @@ export function setPressed(element: HTMLElement, pressed: boolean) {
 
 export const plural = (count: number, one: string, many = one + "s") =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
+/** A heading that shows or hides what is below it. The content is made when it is first opened. */
+export function createFold(
+  heading: HTMLElement[],
+  className: string,
+  createContent: () => HTMLElement[],
+) {
+  const content = create("div");
+  content.hidden = true;
+  const toggle = button("", () => {
+    if (!content.childElementCount) content.append(...createContent());
+    content.hidden = !content.hidden;
+    toggle.setAttribute("aria-expanded", String(!content.hidden));
+  });
+  toggle.className = "fold";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.append(...heading);
+  const box = create("div", null, className);
+  box.append(toggle, content);
+  return box;
+}
+
+/** Safari has no idle callbacks. */
+const whenIdle = window.requestIdleCallback ?? ((callback: () => void) => setTimeout(callback, 16));
+const pending = new WeakMap<HTMLElement, unknown[]>();
+
+/** Shows the first items at once and adds the rest while the browser has nothing else to do. */
+export function fill<T>(
+  target: HTMLElement,
+  items: T[],
+  createItem: (item: T) => HTMLElement,
+  first = 30,
+) {
+  pending.set(target, items);
+  const add = (from: number, count: number) => {
+    // A new search can come before the last one is complete.
+    if (pending.get(target) !== items) return;
+    target.append(...items.slice(from, from + count).map(createItem));
+    const next = from + count;
+    if (next < items.length) whenIdle(() => add(next, first));
+  };
+  add(0, first);
+}

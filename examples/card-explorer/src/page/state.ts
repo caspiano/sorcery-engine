@@ -5,7 +5,7 @@ import type { RelatedCards } from "../related/types";
 import { compile } from "../search/compile";
 import { addPart, type Filters, joinFilters, readFilters } from "../search/query-text";
 import { abilityRows, cardRows, hasCollection, relatedCards } from "./catalogue";
-import { byId } from "./dom";
+import { byId, plural } from "./dom";
 
 export type View = "cards" | "images" | "abilities";
 
@@ -48,6 +48,8 @@ export function onSearch(callback: () => void) {
 
 export const showsAbilities = () => state.view === "abilities";
 export const visibleRows = () => (showsAbilities() ? abilityRows : cardRows);
+export const countRows = (count: number) =>
+  showsAbilities() ? plural(count, "ability", "abilities") : plural(count, "card");
 export const rowNoun = () => (showsAbilities() ? "ability" : "card");
 
 export const searchOptions = {
@@ -72,7 +74,7 @@ export const narrowBy = (term: string) => setQuery(addPart(searchBox.value, term
 
 /** Reads the filters back out of the search box. */
 export function readQuery() {
-  state.filters = readFilters(searchBox.value, catalogueSpelling);
+  state.filters = readFilters(searchBox.value, sidebarSpelling);
   showAlternatives.checked = false;
 }
 
@@ -101,11 +103,13 @@ function allValues({ fields, abilities, seen }: Row, field: string): unknown[] {
 const spellings = new Map<string, Map<string, string>>();
 
 /** The catalogue's spelling of a folded value, for fields that the sidebar offers. */
-function catalogueSpelling(field: string, value: string): string | undefined {
-  const offered = [...byId<HTMLSelectElement>("facet").options].some(
-    (option) => option.value === field,
-  );
-  if (!offered) return undefined;
+function sidebarSpelling(field: string, value: string): string | undefined {
+  const { options } = byId<HTMLSelectElement>("facet");
+  const isOffered = [...options].some((option) => option.value === field);
+  return isOffered ? catalogueSpelling(field, value) : undefined;
+}
+
+export function catalogueSpelling(field: string, value: string): string | undefined {
   if (!spellings.has(field)) {
     const values = cardRows.flatMap((row) => valuesOf(row, field));
     spellings.set(field, new Map(values.map((name) => [fold(name), name])));

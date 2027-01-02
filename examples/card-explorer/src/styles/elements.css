@@ -101,16 +101,37 @@ label {
   gap: 5px;
   font-size: 12px;
 }
-summary {
-  padding: 5px 0;
-  color: var(--muted);
-  cursor: pointer;
-  list-style: none;
+/* A heading that opens what is below it */
+.fold {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  text-align: left;
 }
-summary::-webkit-details-marker {
-  display: none;
+.fold::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 4px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 0.12s;
 }
-summary:hover {
+.fold[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.fold > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.fold:hover:not(:disabled) {
+  background-color: transparent;
   color: var(--accent);
 }
 

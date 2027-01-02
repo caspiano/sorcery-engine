@@ -40,11 +40,8 @@
 .raw {
   margin-top: 4px;
 }
-.raw > summary::before {
-  content: "+ ";
-}
-.raw[open] > summary::before {
-  content: "− ";
+.raw > .fold {
+  color: var(--muted);
 }
 .term {
   display: grid;
@@ -75,38 +72,66 @@
   overflow-wrap: anywhere;
 }
 
-/* One line in the ability view */
-.abilityRow {
-  border-top: 1px solid var(--hair);
-}
-.abilityRow > summary {
+/* The effects view: each effect beside the cards that have it */
+.effect {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 3fr 1fr;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 20px;
+  padding: 12px 0 20px;
+  border-top: 1px solid var(--line);
+}
+.effect:first-child {
+  border-top: 0;
+}
+.effect h3 {
+  position: sticky;
+  top: calc(58px + var(--controls, 90px) + 8px);
+  display: flex;
   gap: 10px;
   align-items: baseline;
-  padding: 8px 4px;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+  justify-content: space-between;
+  align-self: start;
+  font-size: 15px;
+  line-height: 1.3;
 }
-.abilityRow > summary:hover {
-  background: var(--hover);
+.effect h3 .open {
+  color: var(--accent);
 }
-.abilityRow > summary span:first-child {
-  color: var(--link);
+.effect h3 b {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
-.abilityRow > summary span:first-child::before {
-  content: "▸ ";
+.use {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.7fr) minmax(0, 1.7fr) auto;
+  gap: 2px 14px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-top: 1px solid var(--hair);
+  font-size: 13px;
+}
+.use:first-child {
+  border-top: 0;
+}
+.use > span:nth-child(2) {
   color: var(--muted);
 }
-.abilityRow[open] > summary span:first-child::before {
-  content: "▾ ";
-}
-.abilityRow[open] > .actions {
-  margin-block: 6px;
-}
-.abilityRow > .actions button {
-  min-height: 26px;
-  padding: 2px 8px;
+@container results (max-width: 640px) {
+  .effect {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .effect h3 {
+    position: static;
+  }
+  .use {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .use > span:nth-child(3) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 760px) {
@@ -118,11 +143,5 @@
   }
   .term {
     grid-template-columns: 1fr 1fr;
-  }
-  .abilityRow > summary {
-    grid-template-columns: 2fr 1fr;
-  }
-  .abilityRow > summary span:nth-child(3) {
-    grid-column: 1 / -1;
   }
 }

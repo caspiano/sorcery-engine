@@ -1,16 +1,32 @@
 import { numericFields } from "../data/fields";
 import type { Row } from "../data/types";
-import { joinFilters } from "../search/query-text";
+import {
+  block,
+  type Cells,
+  cellKey,
+  readChartQuery,
+  requireCells,
+  toggleCells,
+  writeChartQuery,
+} from "../search/chart-cells";
 import { hasCollection } from "./catalogue";
-import { button, byId, create, plural, setPressed } from "./dom";
+import { byId, create, setPressed } from "./dom";
 import { fieldName, valueName } from "./field-names";
-import { cycleFilter } from "./filters";
 import { setSelect } from "./select-menu";
-import { rowsMatching, state, valuesOf } from "./state";
+import {
+  catalogueSpelling,
+  readQuery,
+  renderPage,
+  countRows,
+  rowsMatching,
+  searchBox,
+  valuesOf,
+} from "./state";
 
 /*
  * The shape of the results, above the filters. Bars count the cards for each value of one field. With
- * a second field it is a grid, and brighter cells hold more cards. Each part is also a filter.
+ * a second field it is a grid, and brighter cells hold more cards. Clicking or dragging chooses cells
+ * to filter on. With Shift, a card has to match the new cells as well as the chosen ones.
  */
 
 const fields = ["cost", "power", "attack", "defense", "element", "elements", "type", "rarity"];
@@ -26,6 +42,19 @@ const storageKey = "card-explorer-axes";
 const xMenu = byId<HTMLSelectElement>("profileX");
 const yMenu = byId<HTMLSelectElement>("profileY");
 const note = byId("profileNote");
+const chart = byId("profile");
+
+/** What the chart shows now. */
+const drawn = {
+  axes: { x: "", y: "" },
+  columns: [] as string[],
+  /** From the top. Empty for bars. */
+  lines: [] as string[],
+  rows: [] as Row[],
+  groups: [] as Cells[],
+  rest: "",
+  note: "",
+};
 
 /** Fills the menus. Has to run before the page replaces them with its own. */
 export function fillAxisMenus() {
@@ -41,7 +70,9 @@ export function setUpProfile() {
   } catch {
     // Nothing was saved yet.
   }
-  new ResizeObserver(fitLabels).observe(byId("profile"));
+  setUpDragging();
+  byId("profileClear").onclick = () => filterOn([]);
+  new ResizeObserver(fitLabels).observe(chart);
   setSelect("profileX", fields.includes(x) ? x : "cost");
   setSelect("profileY", fields.includes(y) ? y : "");
   xMenu.onchange = yMenu.onchange = () => {
@@ -58,26 +89,27 @@ export function renderProfile() {
   const x = xMenu.value;
   // A field against itself says nothing.
   const y = yMenu.value === x ? "" : yMenu.value;
-  const rows = rowsIgnoring([x, y]);
-  const placed = rows.filter((row) => valuesOf(row, x).length && (!y || valuesOf(row, y).length));
-  const chart = byId("profile");
-  chart.className = y ? "grid" : "curve";
-  chart.replaceChildren(...(y ? createGrid(placed, x, y) : createBars(placed, x)));
-  fitLabels();
+  const axes = { x, y };
+  // The chart counts the cards outside its own selection too, so that more can be chosen.
+  const { groups, rest } = readChartQuery(searchBox.value, axes, catalogueSpelling);
+  const all = rowsMatching(rest);
+  const rows = all.filter((row) => valuesOf(row, x).length && (!y || valuesOf(row, y).length));
+  const columns = rows.length ? axisOf(rows, x) : [];
+  const lines = rows.length && y ? axisOf(rows, y) : [];
+  // Numbers go up, as on any chart. Names read from the top.
+  if (numericFields.has(y)) lines.reverse();
 
-  const left = rows.length - placed.length;
+  const left = all.length - rows.length;
   const names = [x, y].filter(Boolean).map((field) => fieldName(field).toLowerCase());
   const summary = left ? `${left.toLocaleString()} without ${names.join(" and ")}` : "";
-  note.textContent = summary;
-  chart.onpointerleave = () => (note.textContent = summary);
-}
+  const text = groups.length ? "Drag to add · Shift-drag to narrow" : summary;
+  Object.assign(drawn, { axes, columns, lines, rows, groups, rest, note: text });
 
-/** The results without the filters on these fields, so that the other values can still be chosen. */
-function rowsIgnoring(ignored: string[]): Row[] {
-  const { selections } = state.filters;
-  if (!ignored.some((field) => selections.has(field))) return state.matches;
-  const others = [...selections].filter(([field]) => !ignored.includes(field));
-  return rowsMatching(joinFilters({ ...state.filters, selections: new Map(others) }));
+  chart.className = y ? "grid" : "curve";
+  chart.replaceChildren(...(y ? createGrid() : createBars()));
+  fitLabels();
+  note.textContent = text;
+  byId("profileClear").hidden = !groups.length;
 }
 
 /** The values along an axis. A short range of numbers includes the gaps between them. */
@@ -95,91 +127,219 @@ function axisOf(rows: Row[], field: string): string[] {
 
 const tallest = 52;
 
-function createBars(rows: Row[], x: string): HTMLElement[] {
-  if (!rows.length) return [];
-  const counts = new Map(axisOf(rows, x).map((value) => [value, 0]));
-  for (const row of rows) {
-    for (const value of valuesOf(row, x)) counts.set(value, counts.get(value)! + 1);
-  }
+function createBars(): HTMLElement[] {
+  const { columns, axes } = drawn;
+  const counts = countCells();
   const most = Math.max(...counts.values());
-  return [...counts].map(([value, count]) => {
+  return columns.map((value, column) => {
+    const count = counts.get(cellKey(value)) ?? 0;
     const bar = create("i");
     bar.style.setProperty("--h", `${count ? Math.max(2, (tallest * count) / most) : 0}px`);
-    const column = createPart([[x, value]], count);
-    column.append(create("span", count || ""), bar, create("span", valueName(x, value), "label"));
-    return column;
+    const part = createCell(column, 0, count);
+    part.append(
+      create("span", count || ""),
+      bar,
+      create("span", valueName(axes.x, value), "label"),
+    );
+    return part;
   });
 }
 
 // Grid
 
-function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
-  if (!rows.length) return [];
-  const columns = axisOf(rows, x);
-  // Numbers go up, as on any chart. Names read from the top.
-  const lines = axisOf(rows, y);
-  if (numericFields.has(y)) lines.reverse();
-
-  const counts = new Map<string, number>();
-  const keyOf = (xValue: string, yValue: string) => JSON.stringify([xValue, yValue]);
-  for (const row of rows) {
-    for (const xValue of valuesOf(row, x)) {
-      for (const yValue of valuesOf(row, y)) {
-        const key = keyOf(xValue, yValue);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    }
-  }
+function createGrid(): HTMLElement[] {
+  const { columns, lines, axes } = drawn;
+  const counts = countCells();
   const most = Math.max(...counts.values());
-  byId("profile").style.setProperty("--columns", String(columns.length));
+  chart.style.setProperty("--columns", String(columns.length));
   return [
-    ...lines.flatMap((yValue) => [
-      create("span", valueName(y, yValue), "side"),
-      ...columns.map((xValue) => {
-        const count = counts.get(keyOf(xValue, yValue)) ?? 0;
-        const values: [string, string][] = [
-          [x, xValue],
-          [y, yValue],
-        ];
-        const cell = createPart(values, count);
+    ...lines.flatMap((yValue, line) => [
+      create("span", valueName(axes.y, yValue), "side"),
+      ...columns.map((xValue, column) => {
+        const count = counts.get(cellKey(xValue, yValue)) ?? 0;
+        const cell = createCell(column, line, count);
         // By area, so four times the cards look four times as much.
         cell.style.setProperty("--share", `${Math.round(100 * Math.sqrt(count / most))}%`);
         return cell;
       }),
     ]),
     create("span"),
-    ...columns.map((value) => create("span", valueName(x, value), "label")),
+    ...columns.map((value) => create("span", valueName(axes.x, value), "label")),
   ];
 }
 
 // Both
 
+function countCells(): Map<string, number> {
+  const { rows, axes } = drawn;
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    for (const cell of block(valuesOf(row, axes.x), axes.y ? valuesOf(row, axes.y) : [])) {
+      counts.set(cell, (counts.get(cell) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** A bar or a cell of the grid. Empty ones can be dragged over, so they are not really disabled. */
+function createCell(column: number, line: number, count: number) {
+  const area = { columns: [column, column], lines: [line, line] } as Area;
+  const isChosen = isInSelection(area);
+  const part = create("button");
+  // The pointer is handled for the whole chart. This is for the keyboard.
+  part.onclick = ({ detail, shiftKey }) => {
+    if (!detail && (count || isChosen)) choose(area, shiftKey);
+  };
+  setPressed(part, isChosen);
+  part.dataset.column = String(column);
+  part.dataset.line = String(line);
+  if (!count) {
+    part.tabIndex = -1;
+    part.setAttribute("aria-disabled", "true");
+  }
+  part.setAttribute("aria-label", describe(area));
+  part.onpointerenter = () => (note.textContent = describe(area));
+  return part;
+}
+
+// Choosing
+
+/** A block of cells, by the first and last column and line. */
+interface Area {
+  columns: [number, number];
+  lines: [number, number];
+}
+
+const valuesOfArea = ({ columns, lines }: Area) => ({
+  xs: drawn.columns.slice(columns[0], columns[1] + 1),
+  ys: drawn.lines.slice(lines[0], lines[1] + 1),
+});
+
+function cellsOf(area: Area): Cells {
+  const { xs, ys } = valuesOfArea(area);
+  return block(xs, ys);
+}
+
+/** Whether the first cell of the area is chosen. */
+function isInSelection(area: Area): boolean {
+  const [cell] = cellsOf(area);
+  return drawn.groups.some((group) => group.has(cell));
+}
+
+function describe(area: Area): string {
+  const { axes, rows } = drawn;
+  const { xs, ys } = valuesOfArea(area);
+  const found = rows.filter(
+    (row) =>
+      valuesOf(row, axes.x).some((value) => xs.includes(value)) &&
+      (!axes.y || valuesOf(row, axes.y).some((value) => ys.includes(value))),
+  );
+  const range = (field: string, values: string[]) => {
+    const ends = [...new Set([values[0], values.at(-1)!])].map((value) => valueName(field, value));
+    if (numericFields.has(field) && Number(values[0]) > Number(values.at(-1))) ends.reverse();
+    return `${fieldName(field)} ${ends.join(" to ")}`;
+  };
+  const where = [range(axes.x, xs), ...(axes.y ? [range(axes.y, ys)] : [])];
+  return [countRows(found.length), ...where].join(" · ");
+}
+
+function choose(area: Area, narrows: boolean, removes = isInSelection(area)) {
+  const { axes, groups, rows } = drawn;
+  const cells = cellsOf(area);
+  if (!narrows) return filterOn(toggleCells(groups, cells, removes));
+  const hasSeveral = (field: string) =>
+    !!field && rows.some((row) => valuesOf(row, field).length > 1);
+  filterOn(requireCells(groups, cells, { x: hasSeveral(axes.x), y: hasSeveral(axes.y) }));
+}
+
+function filterOn(groups: Cells[]) {
+  searchBox.value = writeChartQuery({ groups, rest: drawn.rest }, drawn.axes);
+  readQuery();
+  renderPage();
+}
+
+function setUpDragging() {
+  let start: { column: number; line: number; removes: boolean } | undefined;
+  let area: Area | undefined;
+  const cells = () => [...chart.querySelectorAll<HTMLElement>("[data-column]")];
+
+  /** The cell at the pointer, or the nearest one. */
+  const cellAt = ({ clientX, clientY }: PointerEvent) => {
+    const distance = (cell: HTMLElement) => {
+      const { left, right, top, bottom } = cell.getBoundingClientRect();
+      const across = Math.max(left - clientX, clientX - right, 0);
+      // The space above a short bar belongs to the bar.
+      const down = drawn.axes.y ? Math.max(top - clientY, clientY - bottom, 0) : 0;
+      return across + down;
+    };
+    const nearest = cells().reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    return { column: Number(nearest.dataset.column), line: Number(nearest.dataset.line) };
+  };
+  const ordered = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
+  const showArea = () => {
+    for (const cell of cells()) {
+      const [column, line] = [Number(cell.dataset.column), Number(cell.dataset.line)];
+      const isInside =
+        !!area &&
+        column >= area.columns[0] &&
+        column <= area.columns[1] &&
+        line >= area.lines[0] &&
+        line <= area.lines[1];
+      cell.classList.toggle("dragged", isInside);
+    }
+    note.textContent = area ? describe(area) : drawn.note;
+  };
+  const stretchTo = (event: PointerEvent) => {
+    const { column, line } = cellAt(event);
+    area = { columns: ordered(start!.column, column), lines: ordered(start!.line, line) };
+    showArea();
+  };
+  const stop = () => {
+    start = area = undefined;
+    chart.classList.remove("removing");
+  };
+
+  chart.onpointerdown = (event) => {
+    const isOnLabel = drawn.axes.y && !(event.target as Element).closest("[data-column]");
+    if (event.button || isOnLabel || !drawn.columns.length) return;
+    const { column, line } = cellAt(event);
+    const removes =
+      !event.shiftKey && isInSelection({ columns: [column, column], lines: [line, line] });
+    start = { column, line, removes };
+    chart.classList.toggle("removing", removes);
+    chart.setPointerCapture(event.pointerId);
+    stretchTo(event);
+  };
+  chart.onpointermove = (event) => {
+    if (start) stretchTo(event);
+  };
+  chart.onpointerup = (event) => {
+    if (!start || !area) return;
+    const [chosen, { removes }] = [area, start];
+    stop();
+    // Nothing is there to find, and a stray click should not empty the results.
+    const counts = countCells();
+    const hasCards = [...cellsOf(chosen)].some((cell) => counts.has(cell));
+    if (hasCards || removes) choose(chosen, event.shiftKey, removes);
+    else showArea();
+  };
+  chart.onpointercancel = () => {
+    stop();
+    showArea();
+  };
+  chart.onpointerleave = () => {
+    if (!start) note.textContent = drawn.note;
+  };
+}
+
+// Labels
+
 /** All columns are as wide as each other. If one label is too long for that, all are turned upright. */
 function fitLabels() {
-  const chart = byId("profile");
   chart.classList.remove("upright");
   const labels = [...chart.querySelectorAll<HTMLElement>(".label")];
   if (!labels.some((label) => label.scrollWidth > label.clientWidth)) return;
   const longest = Math.max(...labels.map((label) => label.scrollWidth));
   chart.style.setProperty("--label", `${longest}px`);
   chart.classList.add("upright");
-}
-
-/** A bar or a cell. Choosing it filters on its values, and choosing it again takes that back. */
-function createPart(values: [field: string, value: string][], count: number) {
-  const isIncluded = ([field, value]: [string, string]) =>
-    state.filters.selections.get(field)?.values.get(value) === "included";
-  const chosen = values.every(isIncluded);
-  const part = button("", () => {
-    for (const pair of values) {
-      if (isIncluded(pair) === chosen) cycleFilter(...pair, ["included"]);
-    }
-  });
-  setPressed(part, chosen);
-  const where = values.map(([field, value]) => `${fieldName(field)} ${valueName(field, value)}`);
-  const text = `${where.join(" · ")} · ${plural(count, "card")}`;
-  part.setAttribute("aria-label", text);
-  part.disabled = !count && !chosen;
-  part.onpointerenter = () => (note.textContent = text);
-  return part;
 }

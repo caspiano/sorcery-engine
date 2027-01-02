@@ -10,10 +10,13 @@
     <main data-panel="results">
       <aside id="filters" aria-label="Filters">
         <div class="stack">
-          <div id="brand">OverRealmed</div>
+          <div id="brand" role="img" aria-label="OverRealmed"></div>
           <div id="survey">
             <div id="profile" role="group" aria-label="The results by these fields"></div>
-            <small id="profileNote"></small>
+            <div id="profileFoot">
+              <small id="profileNote"></small>
+              <button id="profileClear" hidden>Clear</button>
+            </div>
             <div id="axes">
               <label
                 >x
@@ -31,7 +34,6 @@
           </label>
           <small id="fieldHelp"></small>
           <input id="valueSearch" type="search" aria-label="Find filter values" />
-          <small class="hint">Click to include, twice to exclude</small>
           <label id="alternatives" hidden>
             <input id="broaden" type="checkbox" />Show alternatives
           </label>
@@ -39,9 +41,16 @@
             <div id="facets"></div>
             <footer>
               <p id="total"></p>
+              <p>
+                Card abilities are read by an open-source rules engine.
+                <a href="https://github.com/caspiano/sorcery-engine" target="_blank" rel="noopener"
+                  >See it on GitHub</a
+                >
+              </p>
               Unofficial fan project, not affiliated with or endorsed by Erik’s Curiosa Limited.
               Sorcery: Contested Realm, its card text and its card images belong to Erik’s Curiosa
               Limited and its artists.
+              <p>Name drawn with Hellplague by Ilja Moltšanov, SUVA Type Foundry.</p>
             </footer>
           </div>
         </div>
@@ -95,7 +104,7 @@
                 <span id="mode" role="group" aria-label="View">
                   <button data-view="cards">List</button>
                   <button data-view="images">Images</button>
-                  <button data-view="abilities">Abilities</button>
+                  <button data-view="abilities">Effects</button>
                 </span>
                 <label>
                   Group by
@@ -108,7 +117,7 @@
                   <select id="sort">
                     <option value="match" hidden>Best match</option>
                     <option value="together" hidden>Players together ↓</option>
-                    <option value="fit" hidden>Fits the deck ↓</option>
+                    <option value="fit" hidden>Links to the deck ↓</option>
                     <option value="name">Name</option>
                     <option value="cost">Cost ↑</option>
                     <option value="power">Power ↓</option>
@@ -123,7 +132,6 @@
             <div class="actions" id="activeFilters"></div>
             <nav class="actions" id="quick" aria-label="Quick filters"></nav>
           </div>
-          <small id="viewHelp"></small>
           <div id="ranking" hidden></div>
           <div class="actions" id="manaNote" hidden>
             <small>
@@ -177,7 +185,7 @@
           <div id="deckView"></div>
           <nav class="actions" id="deckFind" aria-label="Find cards for this deck">
             <small>Find</small>
-            <button id="deckFit">Cards that fit</button>
+            <button id="deckFit">Linked cards</button>
             <button id="deckPartners">Played with</button>
             <button id="deckCounters">Counters</button>
           </nav>

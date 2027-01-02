@@ -1,6 +1,8 @@
+/* As wide as the column and as tall as the search beside it */
 #brand {
-  color: var(--accent);
-  font: 500 17px/1 var(--title);
+  height: 42px;
+  background: var(--accent);
+  mask: url("../brand.svg") center / contain no-repeat;
 }
 .stack {
   display: flex;
@@ -131,15 +133,43 @@
   border: 0;
   border-radius: 0;
 }
-.grid button:disabled {
-  opacity: 1;
-}
-.grid button:hover:not(:disabled) {
-  background: var(--accent);
-}
-.grid button[aria-pressed="true"] {
+.grid button:hover {
   background: color-mix(in srgb, var(--bar) var(--share), var(--surface));
+  outline: 1px solid var(--accent);
+}
+/* Chosen cells keep their shades, in another colour. */
+.grid button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) calc(20% + 0.8 * var(--share)), var(--surface));
+}
+#profile {
+  cursor: crosshair;
+  /* Up and down still scrolls on a touch screen. */
+  touch-action: pan-y;
+  user-select: none;
+}
+#profile button {
+  cursor: inherit;
+}
+#profile button.dragged {
   outline: 2px solid var(--accent);
+}
+#profile.removing button.dragged {
+  opacity: 0.4;
+}
+#profileFoot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+}
+#profileFoot button {
+  min-height: 20px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 11px;
 }
 #profileNote {
   display: block;
@@ -204,7 +234,7 @@
   background: none;
   color: var(--accent);
 }
-.curve button:hover:not(:disabled) i,
+.curve button:hover i,
 .curve button[aria-pressed="true"] i {
   background: var(--accent);
 }

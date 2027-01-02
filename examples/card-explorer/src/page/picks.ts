@@ -101,7 +101,7 @@ function updateStepper(stepper: HTMLElement) {
 
 export const fitScore = (name: string) => relatedCards.synergies.fit(name, deckIdeas).score;
 
-/** Says what a card shares with the deck, such as "Fits the deck · Ward with Bless". */
+/** Says what links a card to the deck, such as "Brings Ward for Bane of Aventis". */
 export function createFitNote(card: Card) {
   const note = create("div", null, "fit");
   note.dataset.fit = card.name;
@@ -111,10 +111,18 @@ export function createFitNote(card: Card) {
 
 function updateFitNote(note: HTMLElement) {
   const { shared } = relatedCards.synergies.fit(note.dataset.fit!, deckIdeas);
-  const texts = shared.slice(0, 3).map(({ idea, cards }) => {
-    const others = cards.length > 1 ? ` and ${cards.length - 1} more` : "";
-    return `${capitalise(idea)} with ${cards[0]}${others}`;
-  });
-  note.hidden = !texts.length;
-  note.textContent = `Fits the deck · ${texts.join(" · ")}`;
+  const links = shared.map(({ idea, from, to }) =>
+    from.length
+      ? { text: `Uses ${capitalise(idea)} from`, cards: from }
+      : { text: `Brings ${capitalise(idea)} for`, cards: to },
+  );
+  note.hidden = !links.length;
+  note.textContent = links
+    .slice(0, 3)
+    .map(({ text, cards }) => {
+      const others = cards.length > 1 ? ` and ${cards.length - 1} more` : "";
+      return `${text} ${cards[0]}${others}`;
+    })
+    .join(" · ");
+  note.title = links.map(({ text, cards }) => `${text} ${cards.join(", ")}`).join("\n");
 }

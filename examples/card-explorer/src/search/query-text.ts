@@ -26,6 +26,10 @@ export interface QueryPart {
   text: string;
 }
 
+/** One filter as a query, such as `type:Site`. */
+export const fieldTerm = (field: string, value: string) =>
+  field + (partialFields.has(field) ? "=" : ":") + quote(value);
+
 /** Writes filters as a query, optionally without one field. */
 export function joinFilters({ text, selections }: Filters, withoutField?: string): string {
   const parts: string[] = [];
@@ -33,7 +37,7 @@ export function joinFilters({ text, selections }: Filters, withoutField?: string
     if (field === withoutField) continue;
     const included: string[] = [];
     for (const [value, state] of values) {
-      const term = field + (partialFields.has(field) ? "=" : ":") + quote(value);
+      const term = fieldTerm(field, value);
       if (state === "excluded") parts.push("!" + term);
       else included.push(term);
     }
@@ -143,10 +147,10 @@ interface Choice {
   value: string;
 }
 
-type SpellingOf = (field: string, value: string) => string | undefined;
+export type SpellingOf = (field: string, value: string) => string | undefined;
 
 /** Reads `type:Site` or `(type:Site | type:Aura)`. Returns null for anything else. */
-function readChoices(tokens: string[], spellingOf: SpellingOf): Choice[] | null {
+export function readChoices(tokens: string[], spellingOf: SpellingOf): Choice[] | null {
   if (tokens[0] !== "(") {
     const choice = readChoice(tokens, spellingOf);
     return choice && [choice];

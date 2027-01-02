@@ -42,7 +42,7 @@ test("an idea that no card in the deck brings is reported", () => {
 
 test("other cards fit by the other side of an idea", () => {
   const deck = gather(["Bane of Aventis", "Abyssal Assault"]);
-  assert.deepEqual(fit("Bless", deck).shared[0].cards, ["Bane of Aventis"]);
+  assert.deepEqual(fit("Bless", deck).shared[0].to, ["Bane of Aventis"]);
   assert(fit("Lacuna Entity", deck).shared.some(({ idea }) => idea === "Monster"));
   assert.equal(fit("Riptide", deck).score, 0);
 });

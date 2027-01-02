@@ -1,16 +1,15 @@
 import { fold } from "../data/names";
 import type { Ability, Card, Row, Term } from "../data/types";
-import { describeAbility, hookName, type SearchLink } from "../wording";
+import { describeAbility, type SearchLink } from "../wording";
 import { meta, rowOf } from "./catalogue";
 import { openCard } from "./card-dialog";
-import { button, create, plural } from "./dom";
-import { fieldHelp, fieldName, plainName, valueName } from "./field-names";
+import { button, create, createFold, plural } from "./dom";
+import { fieldHelp, plainName } from "./field-names";
 import { createFitNote, createStepper } from "./picks";
-import { narrowBy, showsAbilities, state, valuesOf } from "./state";
+import { narrowBy, state } from "./state";
 
-/** Shows a row the way the current view does. */
+/** Shows a card the way the current view does. */
 export function createResult(row: Row): HTMLElement {
-  if (showsAbilities()) return createAbilityRow(row);
   return state.view === "images" ? createTile(row.card) : createCardRow(row);
 }
 
@@ -30,7 +29,7 @@ export function createCardRow(row: Row): HTMLElement {
   if (reason) rules.append(create("div", reason, "why"));
   rules.append(createFitNote(card));
   const { length } = row.abilities.filter(({ hook }) => hook !== "-");
-  if (length && !showsAbilities()) {
+  if (length) {
     const more = button(`What it does · ${plural(length, "ability", "abilities")}`, () =>
       openCard(row),
     );
@@ -39,7 +38,7 @@ export function createCardRow(row: Row): HTMLElement {
   }
 
   const layout = create("div", null, "card");
-  layout.append(thumbnail, createTitle(row), rules, createNumbers(row));
+  layout.append(thumbnail, createTitle(row), rules, createCopies(card));
   const article = create("article");
   article.append(layout);
   return article;
@@ -49,7 +48,7 @@ function createTitle(row: Row) {
   const open = button(row.card.name, () => openCard(row));
   open.className = "open";
   const title = create("div", null, "name");
-  title.append(open, createBadge(row.card), create("small", thresholdText(row.card)));
+  title.append(open, createBadge(row.card), create("span", costText(row), "costs"));
   return title;
 }
 
@@ -68,16 +67,19 @@ function thresholdText({ elements, thresholds }: Card) {
   return needs.join(" / ") || "No element";
 }
 
-/** The heading of the card dialog: the name, and the facts that the list has in columns. */
-export function createCardHeading({ card, fields }: Row): HTMLElement[] {
-  const { cost, attack, defence, owned } = card;
+/** What it takes to play the card and the power it has: `3 mana · Air 3 · 4 power`. */
+function costText({ card, fields }: Row): string {
+  const { cost, attack, defence } = card;
   const power = defence === attack ? `${fields.power} power` : `${attack} / ${defence} power`;
-  const facts = [
-    cost != null && `${cost} mana`,
-    thresholdText(card),
-    attack != null && power,
-    owned != null && `${owned} owned`,
-  ];
+  return [cost != null && `${cost} mana`, thresholdText(card), attack != null && power]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The heading of the card dialog: the name and the same facts as in the list. */
+export function createCardHeading(row: Row): HTMLElement[] {
+  const { card } = row;
+  const facts = [costText(row), card.owned != null && `${card.owned} owned`];
   const name = create("h2", card.name);
   name.id = "zoomName";
   const line = create("div", null, "facts");
@@ -97,21 +99,12 @@ export function createCardText(row: Row): HTMLElement[] {
 }
 
 /** Two columns, so cost and power line up from card to card. */
-function createNumbers({ card, fields }: Row) {
-  const { cost, owned, attack, defence } = card;
-  const numbers = create("div", null, "numbers");
-  numbers.append(
-    create("span", cost == null ? "" : `${cost} mana`),
-    create("span", owned == null ? "" : `${owned} owned`, owned ? "" : "none"),
-    create("span", attack == null ? "" : `${fields.power} power`),
-    createStepper(card),
-  );
-  if (defence != null && defence !== attack) {
-    const both = create("small", `${attack} / ${defence}`);
-    both.title = `${attack} attack, ${defence} defense`;
-    numbers.append(both);
-  }
-  return numbers;
+function createCopies(card: Card) {
+  const copies = create("div", null, "copies");
+  const { owned } = card;
+  if (owned != null) copies.append(create("span", `${owned} owned`, owned ? "" : "none"));
+  copies.append(createStepper(card));
+  return copies;
 }
 
 export function createPicture(card: Card, onMissing?: (picture: HTMLImageElement) => void) {
@@ -151,38 +144,6 @@ function createTile(card: Card) {
   return tile;
 }
 
-// Ability view
-
-function createAbilityRow(row: Row) {
-  const [ability] = row.abilities;
-  const { steps, events } = describeAbility(ability);
-  const does = steps.length
-    ? steps.flatMap((step) => step.links.map((link) => link.text))
-    : events.map((event) => `Can cause ${event.text}`);
-  const scopes = valuesOf(row, "scope").filter((scope) => scope !== "Unspecified");
-
-  const summary = create("summary");
-  summary.append(
-    create("span", row.card.name),
-    create("span", hookName(ability.hook)),
-    create("span", [...new Set(does)].join(" · ") || plainName(ability.binding)),
-    create("small", scopes.map(plainName).join(" · ") || "—"),
-  );
-  return createDetails(summary, "abilityRow", () => {
-    const filters = create("div", null, "actions");
-    for (const field of ["hook", "checkpoint", "binding"] as const) {
-      const value = ability[field];
-      if (value === "-") continue;
-      filters.append(
-        button(`${fieldName(field)} = ${valueName(field, value)}`, () =>
-          narrowBy(`${field}=${JSON.stringify(value)}`),
-        ),
-      );
-    }
-    return [filters, createCardRow(row), createAbilityPanel(ability)];
-  });
-}
-
 // What the engine says
 
 function createAbilities({ abilities }: Row) {
@@ -192,20 +153,6 @@ function createAbilities({ abilities }: Row) {
     ...abilities.filter(({ hook }) => hook !== "-").map(createAbilityPanel),
   );
   return section;
-}
-
-/** A `details` element that makes its content when it is first opened. */
-export function createDetails(
-  summary: HTMLElement,
-  className: string,
-  createContent: () => HTMLElement[],
-) {
-  const details = create("details", null, className);
-  details.append(summary);
-  details.ontoggle = () => {
-    if (details.open && details.childElementCount === 1) details.append(...createContent());
-  };
-  return details;
 }
 
 function createAbilityPanel(ability: Ability) {
@@ -262,8 +209,8 @@ function searchButton({ text, query }: SearchLink, title: string) {
 
 /** The engine's own terms, for anyone who wants to check the wording above. */
 function createRawTerms(ability: Ability) {
-  const summary = create("summary", `Raw engine terms · ${ability.terms.length}`);
-  return createDetails(summary, "raw", () => {
+  const heading = [create("span", `Raw engine terms · ${ability.terms.length}`)];
+  return createFold(heading, "raw", () => {
     const { checkpoint, binding, coverage, consumer } = ability;
     const head = create("div", null, "term");
     for (const title of ["Term", "Where", "Who", "Certainty and branch"]) {

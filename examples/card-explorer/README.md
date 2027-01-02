@@ -36,7 +36,7 @@ Cards in a Collection, sideboard or maybe list are left out. The panel shows:
 
 Searches can use the deck too: `in:deck`, `!in:deck`, `with:deck` and `counters:deck`.
 
-**Cards that fit** ranks every other card by what it shares with the deck. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards refer to each other, not how strong the deck is.
+**Linked cards** ranks every other card by its links to the deck: it brings an idea such as Ward that the deck uses, or the other way round. `src/related/synergies.ts` derives all of this from the rules text and the engine's analysis. It shows which cards refer to each other, not how strong the deck is.
 
 **Pack** turns the panel into a list to tick off while you take the cards out of their boxes.
 
