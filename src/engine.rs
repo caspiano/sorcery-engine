@@ -400,6 +400,8 @@ pub fn finish_action<const TRACE: bool, R: ScriptRegistry>(
 ) {
     crate::resting::settle(state);
     crate::storyline::resume::<TRACE, R>(state, registry, trace);
+    // A Genesis that changes a site waits for the choices that came after it, whoever asked them.
+    site_play::finish_site_play::<TRACE, R>(state, registry, trace);
     if state.phase == Phase::Over || state.has_pending_response() {
         return;
     }

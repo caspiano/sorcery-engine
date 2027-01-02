@@ -1,6 +1,6 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
-use sorcery_engine::effects::summon_token_at;
+use sorcery_engine::effects::{summon_token, summon_token_at};
 use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format, Activation};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -430,6 +430,24 @@ fn peace_offering_given_to_the_other_player_bars_their_attacks_on_their_next_tur
     pass_turn(&mut state);
     let later = apply(&mut state, 1, Action::AttackUnit { attacker_id: theirs, target_id: mine });
     assert!(later.is_ok(), "truce lapsed: {later:?}");
+}
+
+/// Both enter at once. Atlas Wanderers wait for the offering's question, and then still swap their site.
+#[test]
+fn atlas_wanderers_swap_their_site_after_a_peace_offering_is_answered() {
+    for given in [true, false] {
+        let mut state = realm();
+        let offering = summon_token(&mut state, card("Peace Offering"), 1, 7, Region::Surface).unwrap();
+        let wanderers = summon_token(&mut state, card("Atlas Wanderers"), 0, 8, Region::Surface).unwrap();
+        let before = state.sites;
+        sorcery_engine::engine::check_state_based(&mut state);
+        act(&mut state, 1, Action::ChooseEntity { entity_id: given.then_some(offering) });
+        assert_eq!(unit(&state, offering).controller, u8::from(!given));
+        act(&mut state, 0, Action::ChooseSiteGenesisTarget { source_sq: 8, target_sq: 3 });
+        assert_eq!([state.sites[3].unwrap().card, state.sites[8].unwrap().card], [before[8].unwrap().card, before[3].unwrap().card]);
+        assert_eq!(square(&state, wanderers), 3);
+        assert!(!state.has_unfinished_work() && actions(&state, 0).contains(&Action::EndTurn));
+    }
 }
 
 #[test]

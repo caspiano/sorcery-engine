@@ -85,6 +85,7 @@ fn mended_boards_stay_mended() {
         vec![piece("Hillock Basilisk", 0, 6), piece("Hounds of Ondaros", 0, 6), piece("The Void", 0, 6)],
         vec![piece("Bodach Bogeyman", 0, 7), carried(piece("Sir Balin", 1, 7)), piece("King of the Realm", 0, 12)],
         vec![dying(piece("Atlas Wanderers", 0, 12)), piece("The Geistwood", 0, 12)],
+        vec![piece("Peace Offering", 1, 7), piece("Atlas Wanderers", 0, 13)],
         vec![piece("Saracen Raiders", 0, 7), carried(piece("Flaming Sword", 0, 7)), piece("Bosk Troll", 1, 7)],
         vec![piece("Giant Killer", 0, 12), carried(piece("Holy Water", 0, 13)), piece("Holy Warrior", 1, 11), piece("Kettletop Leprechaun", 1, 11)],
         vec![piece("Aethermoeba", 0, 6), carried(piece("War Horse", 0, 7))],
