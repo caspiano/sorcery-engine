@@ -2107,9 +2107,12 @@ mod route_choice {
     use super::*;
     use crate::engine::Action;
 
+    /// The state after a move, and whether the unit got there.
+    type End = Result<(serde_json::Value, bool), String>;
+
     /// The state after a move. Where the last step came from counts only if it was a Dread Thicket. Also whether the unit got there,
     /// or may still: a place can change as it is entered, and end the move. The player can also get that by going there.
-    fn after(game: &GameState, action: Action, unit_id: u16, dest: Loc) -> Result<(serde_json::Value, bool), String> {
+    fn after(game: &GameState, action: Action, unit_id: u16, dest: Loc) -> End {
         let mut state = GameState::clone(game);
         let player = state.pending_decisions().next().unwrap().player();
         state.apply(player, action).map_err(|error| error.to_string())?;
@@ -2143,7 +2146,7 @@ mod route_choice {
     /// as the kept route to the next place does, all routes end the same, because a route is only a row of steps.
     fn another(game: &GameState, unit_id: u16, offered: &[Action]) -> Option<(Loc, MovePath)> {
         let mover = game.units[game.unit_index(unit_id)?];
-        let mut ends: Vec<(Loc, u8, Option<Result<(serde_json::Value, bool), String>>)> = Vec::new();
+        let mut ends: Vec<(Loc, u8, Option<End>)> = Vec::new();
         let mut routes = std::collections::VecDeque::from([MovePath::default()]);
         while let Some(route) = routes.pop_front() {
             let paid = prefix_state(game, &mover, route).map_or(0, |(_, spent)| spent);
