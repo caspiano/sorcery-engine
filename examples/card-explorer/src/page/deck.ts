@@ -336,8 +336,8 @@ function createRow(card: Card, copies: number | null, content: HTMLElement[]) {
   const thumbnail = createThumbnail(row);
   const name = packing ? create("span", card.name) : button(card.name, () => openCard(row));
   name.classList.add("open");
-  for (const element of [thumbnail, name]) setPreview(element, card, copies);
   const line = create(packing ? "label" : "div", null, "pick");
+  setPreview(line, card, copies);
   line.append(thumbnail, name, ...content);
   // By itself a label belongs to its first control, which is the art.
   if (line instanceof HTMLLabelElement) line.htmlFor = line.querySelector("input")!.id;

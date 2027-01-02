@@ -14,6 +14,8 @@ const box = create("div");
 box.id = "preview";
 box.hidden = true;
 box.setAttribute("aria-hidden", "true");
+/** What the box belongs to. */
+let shown: HTMLElement | null = null;
 
 export function setPreview(element: HTMLElement, { name }: Card, copies: number | null) {
   element.dataset.preview = name;
@@ -22,11 +24,11 @@ export function setPreview(element: HTMLElement, { name }: Card, copies: number 
 
 export function setUpPreview() {
   document.body.append(box);
-  document.addEventListener("pointerover", ({ target, pointerType }) => {
+  document.addEventListener("pointerover", ({ target, pointerType, clientX, clientY }) => {
     if (pointerType !== "mouse") return;
-    const element = (target as Element).closest<HTMLElement>("[data-preview]");
-    if (element) show(element);
-    else box.hidden = true;
+    const element = previewAt(target as Element, clientX, clientY);
+    if (!element) box.hidden = true;
+    else if (box.hidden || element !== shown) show(element);
   });
   const hide = ({ target }: Event) => {
     if (!box.contains(target as Node)) box.hidden = true;
@@ -41,6 +43,16 @@ export function setUpPreview() {
     openCard(rowOf(box.dataset.card!));
   };
   for (const strip of document.querySelectorAll<HTMLElement>(".deck-strip")) setUpStrip(strip);
+}
+
+/** What a mouse points at. The marks of the strip are thin, so the lines between them count too. */
+function previewAt(target: Element, x: number, y: number): HTMLElement | null {
+  const element = target.closest<HTMLElement>("[data-preview]");
+  const isBetweenMarks = !element && target.matches(".deck-strip > span");
+  if (isBetweenMarks) return nearestMark(target as HTMLElement, x, y);
+  // Without room beside the deck, the picture would cover the list that somebody reads.
+  const isInList = element?.matches(".pick") && !target.closest(".thumb");
+  return isInList && !hasRoomBeside(rowOf(element!.dataset.preview!).card) ? null : element;
 }
 
 /** A finger on the strip shows the nearest card, also while it slides. A mouse click opens it. */
@@ -96,19 +108,18 @@ function nearestMark(strip: HTMLElement, x: number, y: number) {
   return nearest;
 }
 
+const widthOf = (card: Card) => (card.type === "Site" ? 280 : 200);
+const deckLeft = () => byId("deck").getBoundingClientRect().left;
+const hasRoomBeside = (card: Card) => deckLeft() > widthOf(card) + 2 * gap;
+
 /** Beside the deck if there is room, else above or below the element. */
 function show(element: HTMLElement) {
   const { preview, copies } = element.dataset;
   const { card } = rowOf(preview!);
   const at = element.getBoundingClientRect();
-  const deckLeft = byId("deck").getBoundingClientRect().left;
-  const width = card.type === "Site" ? 280 : 200;
-  const fitsBeside = deckLeft > width + 2 * gap;
-  // Without room beside it, the picture would cover the list that somebody reads.
-  if (!fitsBeside && element.matches(".pick .open:not(.thumb)")) {
-    box.hidden = true;
-    return;
-  }
+  const width = widthOf(card);
+  const fitsBeside = hasRoomBeside(card);
+  shown = element;
   const face = createFace(card);
   box.replaceChildren(face);
   if (Number(copies) > 1) box.append(create("b", `×${copies}`));
@@ -119,7 +130,7 @@ function show(element: HTMLElement) {
   const place = () => {
     if (!face.isConnected || box.hidden) return;
     box.style.visibility = "";
-    placeBox(at, fitsBeside ? deckLeft - width - gap : at.left, fitsBeside);
+    placeBox(at, fitsBeside ? deckLeft() - width - gap : at.left, fitsBeside);
   };
   const picture = face.querySelector("img");
   if (!picture || picture.complete) return place();
