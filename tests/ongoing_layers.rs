@@ -811,6 +811,28 @@ fn minions_dealt_beside_the_sisters_gain_no_marks_on_either_side() {
     }
 }
 
+// Codex, Ordering Ongoing Effects: an effect that would "remove an ability" applies "before that ability's layer".
+// The Sisters silence the Demon, so nothing disables him, whichever of them is on the lower square or came first.
+#[test]
+fn a_shackled_demon_dealt_beside_the_sisters_is_not_disabled() {
+    for dealt in [["Shackled Demon", "Sisters of Silence"], ["Sisters of Silence", "Shackled Demon"], ["Shackled Demon", "Foot Soldier"]] {
+        let mut state = realm();
+        let caster_id = state.players[0].avatar_unit_id;
+        state.players[0].hand.push(card("Golden Dawn"));
+        state.players[0].spellbook.extend(["Blink", "Shrink", "Lash", dealt[1], dealt[0]].map(card));
+        let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
+        apply_action_without_hooks(&mut state, 0, cast).unwrap();
+        deal(&mut state, &NoopRegistry);
+        for first in expand_actions_with(&state, 0, &NoopRegistry) {
+            let mut state = state.clone();
+            apply_action_without_hooks(&mut state, 0, first).unwrap();
+            let demon = state.units.iter().find(|unit| unit.card == card("Shackled Demon")).unwrap();
+            assert_eq!(demon.silenced, dealt.contains(&"Sisters of Silence"));
+            assert_eq!(demon.is_disabled(), !demon.silenced, "{dealt:?} {first:?}");
+        }
+    }
+}
+
 #[test]
 fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locations() {
     let mut s = realm();

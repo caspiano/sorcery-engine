@@ -63,9 +63,12 @@ impl Marks {
     }
 }
 
-/// Minions that arrive together may silence each other. Only then is it clear who gains a mark
+/// Minions that arrive together may silence each other. Only then is it clear who is bound, and who gains a mark
 /// (Codex, Lance: a minion that is silenced "immediately" as it enters doesn't).
 pub(crate) fn settle(state: &mut GameState, entrants: &[u16]) {
+    for &id in entrants {
+        crate::catalog::zone_choices::settle_binding(state, id);
+    }
     for &id in entrants {
         let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) else { continue };
         let unit = &mut state.units[index];

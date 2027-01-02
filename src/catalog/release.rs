@@ -96,10 +96,7 @@ pub(crate) fn activate<const TRACE: bool>(
     }
     state.units[source].tapped = true;
     match restraint {
-        Restraint::Binding => {
-            state.zone_choices.bound.retain(|&id| id != unit_id);
-            state.units[captive].disabled = false;
-        }
+        Restraint::Binding => crate::catalog::zone_choices::unbind(state, unit_id),
         Restraint::Cocoon => {
             state.minion_flights.cocooned.retain(|&id| id != unit_id);
         }

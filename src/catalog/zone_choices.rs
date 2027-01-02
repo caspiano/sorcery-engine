@@ -1495,6 +1495,31 @@ fn bind_evil(state: &mut GameState, ctx: EffectCtx) {
     }
 }
 
+/// Whether the minion is "Disabled until an adjacent Spellcaster taps to release him" (Shackled Demon).
+fn is_bound_on_entry(card: CardId) -> bool {
+    matches!(card.zone_plan(), Some(crate::generated_rule_permissions::ZonePlan::BindUntilSpellcaster { on_entry: true }))
+}
+
+/// A minion that is silenced as it enters has no ability that binds it. Codex, Ordering Ongoing Effects: an effect that
+/// removes an ability applies before that ability does, whichever is older.
+pub(crate) fn settle_binding(state: &mut GameState, id: u16) {
+    let Some(unit) = state.unit_index(id).map(|index| state.units[index]).filter(|unit| is_bound_on_entry(unit.card)) else { return };
+    if !unit.silenced {
+        bind_until_released(state, id);
+    } else if state.zone_choices.bound.contains(&id) {
+        unbind(state, id);
+        state.refresh_ongoing_effects();
+    }
+}
+
+/// The caller refreshes the ongoing effects.
+pub(crate) fn unbind(state: &mut GameState, id: u16) {
+    state.zone_choices.bound.retain(|&bound| bound != id);
+    if let Some(index) = state.unit_index(id) {
+        state.units[index].disabled = false;
+    }
+}
+
 /// Disable `id` until an adjacent Spellcaster taps to release it (Shackled Demon).
 pub(crate) fn bind_until_released(state: &mut GameState, id: u16) {
     if let Some(index) = state.unit_index(id) {

@@ -804,13 +804,8 @@ impl MinionEntry {
             entering.ward = false;
             state.refresh_ongoing_effects();
         }
-        let entering = state.units.last().expect("new minion");
         // A Shackled Demon is disabled as it enters, not by a Genesis.
-        if !entering.silenced
-            && matches!(entering.card.zone_plan(), Some(crate::generated_rule_permissions::ZonePlan::BindUntilSpellcaster { on_entry: true }))
-        {
-            crate::catalog::zone_choices::bind_until_released(state, id.into());
-        }
+        crate::catalog::zone_choices::settle_binding(state, id.into());
         let unit = *state.units.last().expect("new minion");
         crate::catalog::special_actions::on_cast_entry(state, id.into(), card, unit.controller, dest);
         if crate::ecs::geometry::banish_void_entry(state, id.into(), crate::ecs::geometry::occupied_squares(&unit)) {
