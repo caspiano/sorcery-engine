@@ -306,7 +306,7 @@ function partLabel({ tokens, text }: QueryPart): string | undefined {
 
 /** What the field means, with terms to try. A term that is already in the query is on. */
 function renderHelp(field: string) {
-  const { text = "", examples = [] } = fieldHelp[field] ?? {};
+  const { text = "", examples = [], isInName } = fieldHelp[field] ?? {};
   const terms = examples.map((term, index) => {
     const isOn = hasPart(searchBox.value, term);
     const element = button(term, () => {
@@ -318,7 +318,7 @@ function renderHelp(field: string) {
     setPressed(element, isOn);
     return element;
   });
-  byId("fieldHelp").replaceChildren(text, ...terms);
+  byId("fieldHelp").replaceChildren(...(isInName || !text ? [] : [text]), ...terms);
 }
 
 // Quick filters
