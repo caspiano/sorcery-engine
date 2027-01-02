@@ -2540,8 +2540,9 @@ impl GameState {
         }
         mana += crate::catalog::minion_conditions::extra_mana(self, player);
         for unit in &self.units {
-            if unit.controller == player && !unit.is_disabled() && !unit.silenced {
-                mana += u16::from(CARD_IR[unit.card.0 as usize].static_extra_mana);
+            if unit.controller == player {
+                mana += crate::abilities_layer::active_cards(self, unit).iter()
+                    .map(|card| u16::from(CARD_IR[card.0 as usize].static_extra_mana)).sum::<u16>();
             }
         }
         for artifact in &self.artifacts {

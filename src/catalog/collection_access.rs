@@ -63,16 +63,10 @@ impl CollectionAccess {
 // Interrogator
 // ---------------------------------------------------------------------------
 
-fn payment(state:&GameState,player:PlayerId)->Option<i16> {
-    let avatar=state.avatar_of(player)?;
-    if avatar.silenced || avatar.is_disabled(){return None}
-    let cost=|card:CardId| match card.battle_rule(){
-        Some(crate::generated_rule_permissions::BattleRule::DrawOnAvatarStrikeUnlessPaid{life})=>Some(life),
+fn payment(state:&GameState,player:PlayerId)->Option<(CardId,i16)> {
+    crate::abilities_layer::player_rule(state,player,|card| match card.battle_rule(){
+        Some(crate::generated_rule_permissions::BattleRule::DrawOnAvatarStrikeUnlessPaid{life})=>Some((card,life)),
         _=>None
-    };
-    cost(avatar.card).or_else(|| {
-        if !crate::abilities_layer::may_borrow(state,avatar){return None}
-        crate::abilities_layer::granted(state,avatar).iter().copied().find_map(cost)
     })
 }
 
@@ -85,7 +79,7 @@ pub(crate) fn interrogator_drawer(state: &GameState, source: u16, recipient: u16
     (struck.is_avatar
         && struck.controller != striker.controller
     ).then_some(())?;
-    Some((striker.controller,payment(state,striker.controller)?))
+    Some((striker.controller,payment(state,striker.controller)?.1))
 }
 
 /// The struck player may pay 3 life only while they still have 3 life.
@@ -104,9 +98,9 @@ pub(crate) fn resolve_interrogation<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) {
     let drawer = 1 - payer;
-    if TRACE && let Some(avatar) = state.avatar_of(drawer) {
+    if TRACE && let Some((card,_)) = payment(state,drawer) {
         trace.push(TraceHit {
-            card: avatar.card,
+            card,
             controller: drawer,
             hook_kind: HookKind::Activate,
         });

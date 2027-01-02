@@ -207,9 +207,7 @@ impl GameState {
     fn corrupt_types(&self, player: PlayerId, types: u32) -> u32 {
         use crate::generated_cards::*;
         if types & (BEAST_MINION_TYPE | MORTAL_MINION_TYPE | ANGEL_MINION_TYPE) == 0
-            || !self.avatar_of(player).is_some_and(|u| {
-                crate::abilities_layer::has_rule(self, u, CardId::converts_allied_types) && !u.silenced && !u.is_disabled()
-            })
+            || crate::abilities_layer::player_rule(self, player, |card| card.converts_allied_types().then_some(())).is_none()
         {
             return types;
         }

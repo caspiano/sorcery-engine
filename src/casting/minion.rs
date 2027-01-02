@@ -475,11 +475,7 @@ pub(crate) struct MarkedCastPolicy {
 }
 
 pub(crate) fn marked_cast_policy(state: &GameState, player: PlayerId) -> Option<MarkedCastPolicy> {
-    let avatar = state.avatar_of(player)?;
-    if avatar.is_disabled() || avatar.silenced {
-        return None;
-    }
-    avatar.card.marked_cast_policy()
+    crate::abilities_layer::player_rule(state, player, CardId::marked_cast_policy)
 }
 
 pub(crate) fn marked_cast_discount(state: &GameState, player: PlayerId) -> u16 {

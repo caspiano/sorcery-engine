@@ -5,7 +5,7 @@
 mod support;
 use support::*;
 
-use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
+use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities, minion_types};
 use sorcery_engine::cards::CardType;
 use sorcery_engine::engine::PullApartSource;
 use sorcery_engine::generated_cards::CARD_COUNT;
@@ -437,4 +437,55 @@ fn each_once_a_turn_ability_of_vivien_has_its_own_use() {
         for _ in 0..2 { pass_turn(&mut state); }
         assert!(swaps(&state).is_some() && summons(&state).is_some(), "again on the next turn");
     }
+}
+
+// --- Abilities that say "you" ---
+
+/// "You" and "your" are the player whose unit has the ability, so an enemy Avatar's passive ability works for Vivien's
+/// player too, until she is silenced.
+#[test]
+fn vivien_gives_her_player_what_an_enemy_avatar_gives_its_own() {
+    let silenced = |mut state: GameState, vivien: u16, silence: bool| {
+        unit_mut(&mut state, vivien).silenced = silence;
+        state
+    };
+    for silence in [false, true] {
+        // Templar: "The first Knight, Sir, or Dame you cast each turn costs (1) less."
+        let (state, vivien) = vivien_against("Templar");
+        let mut state = silenced(state, vivien, silence);
+        let paid = [0; 2].map(|_| {
+            let before = state.available_mana(0);
+            cast_minion(&mut state, "White Knight", at(3, Surface));
+            before - state.available_mana(0)
+        });
+        assert_eq!(paid, if silence { [5, 5] } else { [4, 5] }, "silenced: {silence}");
+
+        // Corruptor: "Your Beasts are Monsters, your Mortals are Undead, and your Angels are Demons."
+        let (state, vivien) = vivien_against("Corruptor");
+        let mut state = silenced(state, vivien, silence);
+        let soldier = put(&mut state, "Foot Soldier", 0, at(3, Surface));
+        let skeleton = put(&mut state, "Skeleton", 0, at(3, Surface));
+        let undead = minion_types(&state, unit(&state, skeleton));
+        assert_eq!(minion_types(&state, unit(&state, soldier)) & undead == undead, !silence, "silenced: {silence}");
+
+        // Interrogator: "Whenever an ally strikes an enemy Avatar, draw a spell unless they pay 3 life."
+        let (state, vivien) = vivien_against("Interrogator");
+        let mut state = silenced(state, vivien, silence);
+        let soldier = put(&mut state, "Foot Soldier", 0, at(17, Surface));
+        let enemy = avatar(&state, 1);
+        act(&mut state, 0, Action::AttackUnit { attacker_id: soldier, target_id: enemy });
+        assert_eq!(offers(&state, 1).contains(&Action::ChoosePayment { pay: false }), !silence, "silenced: {silence}");
+    }
+}
+
+/// Älvalinne Dryads: "Älvalinne Dryads provide (1)."
+#[test]
+fn a_unit_provides_the_mana_of_a_card_whose_abilities_it_has() {
+    let mut state = realm();
+    let soldier = put(&mut state, "Foot Soldier", 0, at(7, Surface));
+    let before = state.available_mana(0);
+    grant_abilities(&mut state, soldier, card("Älvalinne Dryads"), GrantDuration::ThisTurn);
+    assert_eq!(state.available_mana(0), before + 1);
+    unit_mut(&mut state, soldier).silenced = true;
+    assert_eq!(state.available_mana(0), before);
 }

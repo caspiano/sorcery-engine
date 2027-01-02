@@ -200,16 +200,10 @@ pub(crate) fn templar_discount(state: &GameState, player: PlayerId, card: &CardD
     if state.templar_discount_used_turn[usize::from(player)] == Some(state.turn) {
         return 0;
     }
-    state.avatar_of(player).map_or(0, |avatar| {
-        if avatar.silenced || avatar.is_disabled() {
-            return 0;
-        }
-        crate::abilities_layer::cards(state, avatar).into_iter()
-            .find_map(|card| match card.permanent_static_rule() {
-                Some(PermanentStaticRule::DiscountFirstKnight { discount }) => Some(discount),
-                _ => None,
-            }).unwrap_or(0)
-    })
+    crate::abilities_layer::player_rule(state, player, |card| match card.permanent_static_rule() {
+        Some(PermanentStaticRule::DiscountFirstKnight { discount }) => Some(discount),
+        _ => None,
+    }).unwrap_or(0)
 }
 
 /// Panpipes near the unit that causes the damage, strikes included.
