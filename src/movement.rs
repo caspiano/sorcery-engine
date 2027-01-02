@@ -2143,26 +2143,63 @@ mod route_choice {
         Ok((state, arrives))
     }
 
-    /// A route that leads somewhere else than `MoveUnit` does.
-    fn another(game: &GameState, unit_id: u16, dest: Loc) -> Option<MovePath> {
+    /// A route that doesn't end as `MoveUnit` does, and where it leads.
+    ///
+    /// It checks single steps, not whole routes. Keep the first route to each place. If every further step from there ends
+    /// as the kept route to the next place does, all routes end the same, because a route is only a row of steps.
+    fn another(game: &GameState, unit_id: u16, offered: &[Action]) -> Option<(Loc, MovePath)> {
         let mover = game.units[game.unit_index(unit_id)?];
-        let plain = after(game, Action::MoveUnit { unit_id, dest }, unit_id, dest);
-        let mut routes = Vec::new();
-        offer_paths(game, &mover, game.terrain_masks(), game.movement_range(&mover), |path| {
-            if path.steps().last() == Some(dest) { routes.push(path); }
-        });
-        routes.into_iter().find(|&path| {
-            let other = after(game, Action::MoveByPath { unit_id, path, attack: None }, unit_id, dest);
-            let stops_short = matches!((&plain, &other), (Ok((_, true)), Ok((_, false))));
-            other != plain && !stops_short
-        })
+        let mut ends: Vec<(Loc, u8, Option<Result<(serde_json::Value, bool), String>>)> = Vec::new();
+        let mut routes = std::collections::VecDeque::from([MovePath::default()]);
+        while let Some(route) = routes.pop_front() {
+            let paid = prefix_state(game, &mover, route).map_or(0, |(_, spent)| spent);
+            let there = arrived(game, unit_id, route);
+            for path in game.route_extensions(unit_id, route) {
+                let dest = path.steps().last().unwrap();
+                let Some((_, spent)) = prefix_state(game, &mover, path) else { continue };
+                // The next step must also cost what the offer counts on. The end of a move doesn't show what it cost.
+                if let Some((state, unit)) = &there && step_cost(state, unit, dest) != spent - paid {
+                    return Some((dest, path));
+                }
+                let known = ends.iter().position(|end| end.0 == dest);
+                if let Some(known) = known {
+                    // A longer route with free steps can leave more movement, and so lead further.
+                    if spent < ends[known].1 {
+                        ends[known].1 = spent;
+                        routes.push_back(path);
+                    }
+                } else {
+                    // The player chooses the route where `MoveUnit` isn't offered. A return to the start is no move.
+                    let plain = Action::MoveUnit { unit_id, dest };
+                    ends.push((dest, spent, (dest != at(&mover) && offered.contains(&plain)).then(|| after(game, plain, unit_id, dest))));
+                    routes.push_back(path);
+                }
+                let Some((.., Some(plain))) = ends.iter().find(|end| end.0 == dest) else { continue };
+                let other = after(game, Action::MoveByPath { unit_id, path, attack: None }, unit_id, dest);
+                let stops_short = matches!((plain, &other), (Ok((_, true)), Ok((_, false))));
+                if other != *plain && !stops_short { return Some((dest, path)); }
+            }
+        }
+        None
+    }
+
+    /// The state once the unit really got to the end of this route.
+    fn arrived(game: &GameState, unit_id: u16, route: MovePath) -> Option<(GameState, Unit)> {
+        let mut state = GameState::clone(game);
+        let Some(end) = route.steps().last() else { return Some((state, game.live_unit(unit_id)?)) };
+        let player = state.pending_decisions().next()?.player();
+        state.apply(player, Action::MoveByPath { unit_id, path: route, attack: None }).ok()?;
+        let unit = state.live_unit(unit_id).filter(|unit| at(unit) == end)?;
+        Some((state, unit))
     }
 
     /// What is not the same after this route.
     fn differs(game: &GameState, unit_id: u16, dest: Loc, path: MovePath) -> String {
         let [one, other] = [Action::MoveUnit { unit_id, dest }, Action::MoveByPath { unit_id, path, attack: None }]
             .map(|action| after(game, action, unit_id, dest).map_or_else(serde_json::Value::from, |(state, _)| state));
-        let found = crate::list_order::difference(&one, &other).unwrap_or_default();
+        // `MoveUnit` doesn't lead back to the start.
+        if one.is_string() { return "the cost of the last step".into(); }
+        let found = crate::list_order::difference(&one, &other).unwrap_or_else(|| "the cost of the last step".into());
         found[..found.floor_char_boundary(300)].to_owned()
     }
 
@@ -2176,8 +2213,8 @@ mod route_choice {
                 _ => None,
             }).collect();
             if moves.is_empty() { return; }
-            let (unit_id, dest) = moves[dice.roll(moves.len())];
-            if let Some(path) = another(game, unit_id, dest) {
+            let (unit_id, _) = moves[dice.roll(moves.len())];
+            if let Some((dest, path)) = another(game, unit_id, offered) {
                 let name = game.units[game.unit_index(unit_id).unwrap()].card.def().name;
                 let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
                 panic!("game {seed}, turn {}: {name} gets to {dest:?} another way by {steps:?}: {}", game.turn, differs(game, unit_id, dest, path));
@@ -2237,11 +2274,7 @@ mod route_choice {
             if game.has_pending_response() || game.phase == Phase::Over { return; }
             let offered = game.pending_decisions().next().unwrap().actions().to_vec();
             scenes += usize::from(offered.iter().any(|action| matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == id)));
-            let found = offered.iter().find_map(|action| match *action {
-                Action::MoveUnit { unit_id, dest } if unit_id == id => another(&game, id, dest).map(|path| (dest, path)),
-                _ => None,
-            });
-            if let Some((dest, path)) = found {
+            if let Some((dest, path)) = another(&game, id, &offered) {
                 let names: Vec<_> = game.units.iter().filter(|unit| unit.id == id || rides(&game, unit, id)).map(|unit| unit.card.def().name).collect();
                 let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
                 broken.push(format!("game {seed}, turn {}: {names:?} get to {dest:?} another way by {steps:?}: {}", game.turn, differs(&game, id, dest, path)));
