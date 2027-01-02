@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the package, then check everything that uses it: the snippets in
-# docs/wasm.md, the game example and the Cloudflare example. Also compare the
+# docs/wasm.md, the game example and the Cloudflare example. Also check the card
+# explorer, which reads the generator instead of the package, and compare the
 # values that real matches return with types.d.ts.
 # Needs wasm-pack, Bun and Node.js 22.19 or later. Replaces bindings/wasm/pkg.
 set -eu
@@ -24,3 +25,4 @@ examples/game/node_modules/.bin/tsc --noEmit --strict --skipLibCheck \
 (cd examples/game && bun run typecheck)
 bun test examples/game
 (cd examples/cloudflare-do && bun run typecheck && node smoke.mjs)
+(cd examples/card-explorer && bun install --frozen-lockfile && bun run typecheck && bun run build && bun test)
