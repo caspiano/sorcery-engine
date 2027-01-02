@@ -1,12 +1,15 @@
 import type { Card } from "../data/types";
+import { plainName, readCsv } from "./csv";
 
 /* Reads a deck from what people copy or export: a list, CSV or JSON. */
 
-interface Entry {
+export interface Entry {
   name: string;
   count: number;
   /** The part of the deck it is in, if the format says so. */
   zone?: string;
+  /** On a list of cards somebody wants, and so does not own. */
+  isWanted?: boolean;
 }
 
 export interface ImportedDeck {
@@ -19,7 +22,7 @@ export interface ImportedDeck {
   skipped: number;
 }
 
-type FindCard = (name: string) => Card | undefined;
+export type FindCard = (name: string) => Card | undefined;
 
 export function readDeck(text: string, find: FindCard): ImportedDeck {
   const { name, entries } = readEntries(text, find);
@@ -49,6 +52,7 @@ export function readOwned(text: string, find: FindCard) {
   const owned = new Map<Card, number>();
   const unknown: string[] = [];
   for (const entry of readEntries(text, find).entries) {
+    if (entry.isWanted) continue;
     const card = cardIn(entry, find);
     if (card) addCopies(owned, card, entry.count);
     else unknown.push(`${entry.count} ${entry.name}`);
@@ -57,16 +61,17 @@ export function readOwned(text: string, find: FindCard) {
 }
 
 function readEntries(text: string, find: FindCard): { name: string; entries: Entry[] } {
-  const source = text.trim();
-  if (/^[[{]/.test(source) && !find(source)) return readJson(source);
-  return { name: "", entries: readCsv(source) ?? readList(source, find) };
+  const source = text.replace(/^\uFEFF/, "").trim();
+  const isJson = /^[[{]/.test(source) && !find(source);
+  const { name, entries } = isJson
+    ? readJson(source)
+    : { name: "", entries: readCsv(source, find) ?? readList(source, find) };
+  // A checklist also names the cards somebody has none of.
+  return { name, entries: entries.filter(({ count }) => count !== 0) };
 }
 
-/** The card of an entry. A printing or a finish can follow the name, as in `Riptide (Beta)`. */
-function cardIn({ name, count }: Entry, find: FindCard): Card | undefined {
-  if (!Number.isSafeInteger(count) || count < 1) return undefined;
-  return find(name) ?? find(name.replace(/\s*[([][^)\]]*[)\]]$/, ""));
-}
+const cardIn = ({ name, count }: Entry, find: FindCard): Card | undefined =>
+  Number.isSafeInteger(count) && count > 0 ? (find(name) ?? find(plainName(name))) : undefined;
 
 const addCopies = (pile: Map<Card, number>, card: Card, count: number) =>
   pile.set(card, (pile.get(card) ?? 0) + count);
@@ -98,41 +103,6 @@ function readList(text: string, find: FindCard): Entry[] {
     else entries.push({ name: line, count: 1, zone });
   }
   return entries;
-}
-
-// CSV
-
-const countNames = ["quantity", "count", "qty", "copies"];
-const zoneNames = ["zone", "board", "section"];
-
-/** Rows under a header with at least a name and a quantity. Anything else is not CSV. */
-function readCsv(text: string): Entry[] | undefined {
-  const separator = text.split("\n", 1)[0].includes("\t") ? "\t" : ",";
-  const [header, ...rows] = splitCells(text, separator);
-  const columns = header.map((title) => title.trim().toLowerCase());
-  const nameAt = columns.findIndex((title) => /^(card( ?name)?|name)$/.test(title));
-  const countAt = columns.findIndex((title) => countNames.includes(title));
-  const zoneAt = columns.findIndex((title) => zoneNames.includes(title));
-  if (nameAt < 0 || countAt < 0) return undefined;
-  return rows
-    .filter((cells) => cells.some((cell) => cell.trim()))
-    .map((cells) => ({
-      name: (cells[nameAt] ?? "").trim(),
-      count: Number(cells[countAt]),
-      zone: cells[zoneAt],
-    }));
-}
-
-function splitCells(text: string, separator: string): string[][] {
-  const rows: string[][] = [[]];
-  const cell = new RegExp(`("(?:[^"]|"")*"|[^${separator}\\r\\n]*)(${separator}|\\r?\\n|$)`, "g");
-  for (const [whole, value, end] of text.replace(/^\uFEFF/, "").matchAll(cell)) {
-    if (!whole) break;
-    const isQuoted = value.startsWith('"');
-    rows.at(-1)!.push(isQuoted ? value.slice(1, -1).replaceAll('""', '"') : value);
-    if (end.endsWith("\n")) rows.push([]);
-  }
-  return rows;
 }
 
 // JSON
@@ -184,7 +154,7 @@ function readCards(cards: unknown, zone?: string): Entry[] {
     return cards.map((card) =>
       isObject(card)
         ? {
-            name: String(card.name),
+            name: nameOf(card),
             count: Number(countOf(card) ?? 1),
             zone: zone ?? (typeof card.zone === "string" ? card.zone : undefined),
           }
@@ -195,7 +165,16 @@ function readCards(cards: unknown, zone?: string): Entry[] {
   return Object.entries(cards).map(([name, count]) => ({ name, count: Number(count), zone }));
 }
 
-const countOf = (card: Json) => countNames.map((name) => card[name]).find((count) => count != null);
+const countOf = (card: Json) =>
+  ["quantity", "count", "qty", "copies", "owned"]
+    .map((name) => card[name])
+    .find((count) => count != null);
+
+/** The name is in the entry, or in the card that the entry holds. */
+function nameOf(entry: Json): string {
+  const card = isObject(entry.card) ? entry.card : entry;
+  return String(card.name ?? card.cardName ?? entry.card ?? "");
+}
 
 // Links
 

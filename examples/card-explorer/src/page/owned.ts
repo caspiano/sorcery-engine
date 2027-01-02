@@ -1,4 +1,5 @@
 import type { Card } from "../data/types";
+import { textOf } from "../deck/file-text";
 import { readOwned } from "../deck/import";
 import { cards, findCard, knowsOwned, ownedKey } from "./catalogue";
 import { byId, plural } from "./dom";
@@ -23,23 +24,37 @@ export function setUpOwned() {
     location.reload();
   };
   byId("ownedClose").onclick = () => dialog.close();
-  byId("ownedSave").onclick = save;
+  byId("ownedSave").onclick = () => save([box.value]);
 
   const picker = byId<HTMLInputElement>("ownedPicker");
   byId("ownedFile").onclick = () => picker.click();
   picker.onchange = async () => {
-    const file = picker.files?.[0];
-    if (!file) return;
-    box.value = await file.text();
+    const files = [...picker.files!];
     // Choosing the same file again should read it again.
     picker.value = "";
-    save();
+    if (files.length) saveFiles(files);
   };
 }
 
-function save() {
+/** An app can export each folder to a file of its own, so several files add up. */
+async function saveFiles(files: File[]) {
   try {
-    const { owned, unknown } = readOwned(box.value, findCard);
+    const texts = await Promise.all(files.map(textOf));
+    save(texts);
+  } catch (problem) {
+    note.textContent = (problem as Error).message;
+  }
+}
+
+function save(texts: string[]) {
+  try {
+    const owned = new Map<Card, number>();
+    const unknown: string[] = [];
+    for (const text of texts) {
+      const found = readOwned(text, findCard);
+      for (const [card, count] of found.owned) owned.set(card, (owned.get(card) ?? 0) + count);
+      unknown.push(...found.unknown);
+    }
     if (!owned.size) throw new Error("There are no cards in this.");
     store(owned);
     if (!unknown.length) return location.reload();

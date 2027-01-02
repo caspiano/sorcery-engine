@@ -1,3 +1,4 @@
+import { textOf } from "../deck/file-text";
 import { deckAddress, readDeck } from "../deck/import";
 import type { Card } from "../data/types";
 import { findCard } from "./catalogue";
@@ -55,9 +56,13 @@ export function showImport(show: boolean, { focus = true, text = "" } = {}) {
 /** Shows the file in the box first, so nothing in the deck changes without a look at it. */
 async function readFile(file: File | undefined) {
   if (!file) return;
-  box.value = await file.text();
+  try {
+    box.value = await textOf(file);
+    note.textContent = file.name;
+  } catch (problem) {
+    note.textContent = (problem as Error).message;
+  }
   showImport(true);
-  note.textContent = file.name;
 }
 
 async function importDeck(change: ChangeDeck, { keepsCards }: { keepsCards: boolean }) {

@@ -207,7 +207,7 @@
 
     <dialog id="owned" aria-labelledby="ownedTitle">
       <h2 id="ownedTitle">Cards you own</h2>
-      <p>Open a CSV from your collection app, or paste a list. It stays in this browser.</p>
+      <p>Open CSV files from your collection app, or paste a list. It stays in this browser.</p>
       <textarea
         id="ownedText"
         rows="8"
@@ -220,7 +220,7 @@
         <button id="ownedSave">Save list</button>
         <button id="ownedForget">Remove all</button>
         <button id="ownedClose">Close</button>
-        <input id="ownedPicker" type="file" accept=".txt,.csv,.tsv,.json,text/*" hidden />
+        <input id="ownedPicker" type="file" multiple accept=".txt,.csv,.tsv,.json,text/*" hidden />
       </div>
     </dialog>
     <dialog id="zoom" aria-labelledby="zoomName">

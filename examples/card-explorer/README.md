@@ -44,7 +44,7 @@ Under the cards, **Also bring** lists what the deck needs on the table: the basi
 
 **Pack** puts a tick beside each card, to use while you take the cards out of their boxes. The strip at the top fills in as you go.
 
-**Add the cards you own** in the sidebar takes a CSV or a list, and adds owned counts to the cards, filters and charts. The deck, the ticks and these counts stay in the browser. There is no account, and a built page never holds them.
+**Add the cards you own** in the sidebar takes exports from Curiosa, TCGplayer and other apps, or a list, and adds owned counts to the cards, filters and charts. The deck, the ticks and these counts stay in the browser. There is no account, and a built page never holds them.
 
 ## How it works
 
