@@ -2122,7 +2122,10 @@ mod route_choice {
         let thickets = crate::catalog::site_triggers::thickets(&state);
         state.site_triggers.stepped_out_of = state.site_triggers.stepped_out_of
             .map(|(id, left)| (id, left & thickets)).filter(|&(_, left)| left != 0);
-        let arrives = state.has_pending_response() || state.unit_index(unit_id).is_some_and(|slot| {
+        // A unit that is asked what to attack has ended its move.
+        let moves_on = state.has_pending_response() && !state.pending_decisions().next().unwrap().actions().iter()
+            .any(|action| matches!(action, Action::ChooseMoveAttack { attacker_id, .. } if *attacker_id == unit_id));
+        let arrives = moves_on || state.unit_index(unit_id).is_some_and(|slot| {
             (state.units[slot].sq, state.units[slot].region) == (dest.sq, dest.region)
         });
         // A paused move still knows its route. What counts is what it asks, and how it ends.
@@ -2212,12 +2215,14 @@ mod route_choice {
         None
     }
 
-    /// The state once the unit really got to the end of this route.
+    /// The state once the unit really got to the end of this route, and is still on its way. So it is not at rest.
     fn arrived(game: &GameState, unit_id: u16, route: MovePath) -> Option<(GameState, Unit)> {
         let mut state = GameState::clone(game);
         let Some(end) = route.steps().last() else { return Some((state, game.live_unit(unit_id)?)) };
         let player = state.pending_decisions().next()?.player();
         state.apply(player, Action::MoveByPath { unit_id, path: route, attack: None }).ok()?;
+        crate::resting::mark(&mut state, unit_id);
+        state.refresh_ongoing_effects();
         let unit = state.live_unit(unit_id).filter(|unit| at(unit) == end)?;
         Some((state, unit))
     }
